@@ -51,12 +51,12 @@
     <PackageVersion Include="Liquid.NET" Version="0.10.0" />
     <PackageVersion Include="Scriban" Version="7.6.1" />
     <PackageVersion Include="Handlebars.Net" Version="2.5.0" />
-    <PackageVersion Include="Lissic" Version="0.3.0" />
+    <PackageVersion Include="Lissic" Version="0.4.0" />
     <PackageVersion Include="RazorSlices" Version="0.12.2" />
     <!-- Testing -->
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
-    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" />
   </ItemGroup>
 </Project>
