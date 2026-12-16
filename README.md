@@ -569,5 +569,6 @@ Fluid is known to be used in the following projects:
 - [Semantic Kernel](https://github.com/microsoft/semantic-kernel) Integrate cutting-edge LLM technology quickly and easily into your apps
 - [Mailgen](https://github.com/hsndmr/Mailgen) A .NET package that generates clean, responsive HTML e-mails for sending transactional mail
 - [LiquidPages](https://www.kinetq.com/docs/open-source-software/liquid-pages) Middleware that can be used with any web server to render liquid templates.
+- [Opervia Theme Kit](https://github.com/opervia-hq/theme-kit) CLI, MCP server and renderer for building and checking HTML/Liquid website themes
 
 _Please create a pull request to be listed here._
