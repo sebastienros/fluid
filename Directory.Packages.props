@@ -27,20 +27,20 @@
     <PackageVersion Include="Microsoft.Extensions.FileProviders.Abstractions" Version="$(MicrosoftExtensionsFileProvidersAbstractionsPackageVersion)" />
     <!-- Fluid.Playground (Blazor WebAssembly, net10.0): stay on 10.0.x. A net11.0 playground would load Fluid's net11.0
          build, which uses runtime async, and WebAssembly doesn't support runtime async. -->
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" />
     <PackageVersion Include="Tint" Version="0.3.0" />
     <PackageVersion Include="Tint.Grammars" Version="0.3.0" />
     <PackageVersion Include="Tint.Themes" Version="0.3.0" />
     <!-- Built into net10.0, keep it aligned with Microsoft.Bcl.AsyncInterfaces -->
-    <PackageVersion Include="System.Linq.AsyncEnumerable" Version="11.0.0" />
+    <PackageVersion Include="System.Linq.AsyncEnumerable" Version="11.0.1" />
     <!-- Only used with netstandard2.0 -->
-    <PackageVersion Include="System.CommandLine" Version="2.0.15" />
+    <PackageVersion Include="System.CommandLine" Version="2.0.16" />
     <PackageVersion Include="System.Text.Json" Version="8.0.6" />
     <PackageVersion Include="Microsoft.CSharp" Version="4.7.0" />
     <PackageVersion Include="System.Reflection.Emit.Lightweight" Version="4.7.0" />
     <PackageVersion Include="Microsoft.Bcl.HashCode" Version="6.0.0" />
-    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.1" />
     <!-- Common to all TFMs -->
     <PackageVersion Include="Parlot" Version="2.5.1" />
     <PackageVersion Include="TimeZoneConverter" Version="8.0.1" />
@@ -51,12 +51,12 @@
     <PackageVersion Include="Liquid.NET" Version="0.10.0" />
     <PackageVersion Include="Scriban" Version="7.6.1" />
     <PackageVersion Include="Handlebars.Net" Version="2.5.0" />
-    <PackageVersion Include="Lissic" Version="0.3.0" />
+    <PackageVersion Include="Lissic" Version="0.4.0" />
     <PackageVersion Include="RazorSlices" Version="0.12.2" />
     <!-- Testing -->
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
-    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" />
   </ItemGroup>
 </Project>
