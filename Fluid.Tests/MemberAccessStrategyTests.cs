@@ -473,6 +473,61 @@ public class MemberAccessStrategyTests
         Assert.Equal("converted", _parser.Parse("{{ Count }}").Render(context));
     }
 
+    [Theory]
+    [InlineData("PropertyInfoAccessor", nameof(TypedMembersModel.Date), false)]
+    [InlineData("PropertyInfoAccessor", nameof(TypedMembersModel.Text), false)]
+    [InlineData("PropertyInfoAccessor", nameof(TypedMembersModel.Number), false)]
+    [InlineData("PropertyInfoAccessor", nameof(TypedMembersModel.Decimal), false)]
+    [InlineData("PropertyInfoAccessor", nameof(TypedMembersModel.Flag), false)]
+    [InlineData("PropertyInfoAccessor", nameof(TypedMembersModel.Count), false)]
+    [InlineData("FieldInfoAccessor", nameof(TypedMembersModel.DateField), true)]
+    [InlineData("FieldInfoAccessor", nameof(TypedMembersModel.TextField), true)]
+    [InlineData("ReflectionPropertyInfoAccessor", nameof(TypedMembersModel.Date), false)]
+    [InlineData("ReflectionPropertyInfoAccessor", nameof(TypedMembersModel.Text), false)]
+    [InlineData("ReflectionPropertyInfoAccessor", nameof(TypedMembersModel.Number), false)]
+    [InlineData("ReflectionPropertyInfoAccessor", nameof(TypedMembersModel.Flag), false)]
+    [InlineData("ReflectionFieldInfoAccessor", nameof(TypedMembersModel.DateField), true)]
+    [InlineData("ReflectionFieldInfoAccessor", nameof(TypedMembersModel.TextField), true)]
+    public async Task TypedAccessorsShouldUseConfiguredValueConverters(string accessorType, string member, bool isField)
+    {
+        var options = new TemplateOptionsBuilder()
+            .AddValueConverter(static value => value is DateTime or string or long or decimal or bool or int ? "converted" : null)
+            .Build();
+        var memberInfo = isField
+            ? (System.Reflection.MemberInfo)typeof(TypedMembersModel).GetField(member)
+            : typeof(TypedMembersModel).GetProperty(member);
+        var accessor = (MemberAccessor)Activator.CreateInstance(
+            typeof(MemberAccessor).Assembly.GetType("Fluid.Accessors." + accessorType, throwOnError: true),
+            [memberInfo]);
+        var context = new TemplateContext(options);
+
+        var value = await accessor.GetAsync(new TypedMembersModel(), member, context);
+
+        Assert.Equal("converted", value.ToStringValue(context));
+    }
+
+    [Fact]
+    public async Task TypedMembersShouldUseConfiguredValueConvertersWhenRendering()
+    {
+        var options = new TemplateOptionsBuilder()
+            .AddValueConverter(static value => value is DateTime or string or long or decimal ? "converted" : null)
+            .Build();
+        var context = new TemplateContext(new TypedMembersModel(), options);
+
+        Assert.Equal(
+            "converted|converted|converted|converted",
+            await _parser.Parse("{{ Date }}|{{ Text }}|{{ Number }}|{{ Decimal }}").RenderAsync(context));
+    }
+
+    [Fact]
+    public async Task TypedMembersShouldKeepTheirValueWithoutValueConverters()
+    {
+        var model = new TypedMembersModel();
+        var context = new TemplateContext(model, new TemplateOptionsBuilder().Build());
+
+        Assert.Equal("text|1.5|true|3", await _parser.Parse("{{ Text }}|{{ Decimal }}|{{ Flag }}|{{ Count }}").RenderAsync(context));
+    }
+
     [Fact]
     public void InferredAccessorShouldPreserveNonGenericAsyncMemberBehavior()
     {
@@ -532,6 +587,18 @@ public sealed class InferredModel : InferredModelBase
     public Task PlainTask { get; set; } = Task.CompletedTask;
     public ValueTask<int> ValueTask { get; set; }
     public string NotAProperty() => "method";
+}
+
+public sealed class TypedMembersModel
+{
+    public DateTime Date { get; set; } = new DateTime(2026, 3, 5, 14, 7, 0, DateTimeKind.Utc);
+    public string Text { get; set; } = "text";
+    public long Number { get; set; } = 2;
+    public decimal Decimal { get; set; } = 1.5m;
+    public bool Flag { get; set; } = true;
+    public int Count { get; set; } = 3;
+    public DateTime DateField = new DateTime(2026, 3, 5, 14, 7, 0, DateTimeKind.Utc);
+    public string TextField = "text";
 }
 
 public sealed class DefaultInferredModel
