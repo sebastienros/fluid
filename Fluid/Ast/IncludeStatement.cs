@@ -122,7 +122,10 @@ public sealed class IncludeStatement : Statement, ISourceable
             return new ValueTask<FluidValue>(value.IsNil() ? NilValue.Instance : value);
         }
 
-        return FromModelAsync(context.Model.GetValueAsync(name, context));
+        // The model's own lookup throws with StrictVariables, or calls the Undefined delegate, when it doesn't have the member.
+        return FromModelAsync(context.Model is ObjectValue model
+            ? model.GetValueOrNilAsync(name, context)
+            : context.Model.GetValueAsync(name, context));
 
         static async ValueTask<FluidValue> FromModelAsync(ValueTask<FluidValue> task)
         {
