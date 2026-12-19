@@ -73,6 +73,11 @@ public class ForLoopUsageTests
     [InlineData("{% for i in (1..3) %}{{ forloops.index }}{% endfor %}", "")]
     [InlineData("{% for i in (1..3) %}{{ loop.index }}{% endfor %}", "")]
     [InlineData("{% for i in (1..3) %}{{ i.forloop }}{% endfor %}", "")]
+    // `self` reads variables from the current scope, including forloop.
+    [InlineData("{% for i in (1..3) %}{{ self.forloop.index }}{% endfor %}", "i")]
+    [InlineData("{% for i in (1..3) %}{{ self.self.forloop.index }}{% endfor %}", "i")]
+    [InlineData("{% for i in (1..2) %}{% for j in (1..2) %}{{ self }}{% endfor %}{% endfor %}", "i,j")]
+    [InlineData("{% for i in (1..3) %}{{ self.other }}{% endfor %}", "")]
     public void Variable_Names_Are_Matched_Like_At_Render_Time(string template, string expected)
     {
         Assert.Equal(expected, UsedLoops(template));
