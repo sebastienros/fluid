@@ -410,6 +410,8 @@ public class ColorFiltersTests
     [InlineData("#ff0000", new object[] { "#abcdef" }, 528)]
     [InlineData("rgb(255, 0, 0)", new object[] { "rgb(171, 205, 239)" }, 528)]
     [InlineData("hsl(0, 100%, 50%)", new object[] { "hsl(210, 68%, 80.4%)" }, 528)]
+    [InlineData("#000000", new object[] { "#ffffff" }, 765)]
+    [InlineData("#ffffff", new object[] { "rgb(0, 0, 0)" }, 765)]
     public void ColorDifference(string color, object[] arguments, decimal expected)
     {
         // Arrange
@@ -427,6 +429,10 @@ public class ColorFiltersTests
     [InlineData("#fff00f", new object[] { "#0b72ab" }, 129)]
     [InlineData("rgb(255, 240, 15)", new object[] { "rgb(11, 114, 171)" }, 129)]
     [InlineData("hsl(56, 100%, 53%)", new object[] { "hsl(201.4, 87.9%, 35.7%)" }, 129)]
+    [InlineData("#0b72ab", new object[] { "#fff00f" }, 129)]
+    [InlineData("#E800B0", new object[] { "#FECEE9" }, 134)]
+    [InlineData("#000000", new object[] { "#ffffff" }, 255)]
+    [InlineData("#ffffff", new object[] { "#000000" }, 255)]
     public void BrightnessDifference(string color, object[] arguments, decimal expected)
     {
         // Arrange
@@ -444,6 +450,11 @@ public class ColorFiltersTests
     [InlineData("#495859", new object[] { "#fffffb" }, "7.4")]
     [InlineData("rgb(73, 88, 89)", new object[] { "#fffffb" }, "7.4")]
     [InlineData("hsl(183.8, 9.9%, 31.8%)", new object[] { "#fffffb" }, "7.4")]
+    [InlineData("#fffffb", new object[] { "#495859" }, "7.4")]
+    [InlineData("#E800B0", new object[] { "#D9D8FF" }, "3.0")]
+    [InlineData("#000000", new object[] { "#ffffff" }, "21")]
+    [InlineData("hsl(0, 0%, 0%)", new object[] { "#000" }, "1")]
+    [InlineData("#ffffff", new object[] { "#000000" }, "21")]
     public void ColorContrast(string color, object[] arguments, string expected)
     {
         // Arrange
@@ -455,6 +466,21 @@ public class ColorFiltersTests
 
         // Assert
         Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), result.Result.ToNumberValue(context));
+    }
+
+    [Theory]
+    [InlineData("{{ '#000000' | color_difference: 'invalid' }}")]
+    [InlineData("{{ 'invalid' | color_difference: '#000000' }}")]
+    [InlineData("{{ '#000000' | brightness_difference: 'invalid' }}")]
+    [InlineData("{{ 'invalid' | brightness_difference: '#000000' }}")]
+    [InlineData("{{ '#000000' | color_contrast: 'invalid' }}")]
+    [InlineData("{{ 'invalid' | color_contrast: '#000000' }}")]
+    public async Task ComparingWithAnInvalidColorIsEmpty(string source)
+    {
+        var options = new TemplateOptionsBuilder().WithColorFilters().Build();
+        var template = new FluidParser().Parse(source);
+
+        Assert.Equal("", await template.RenderAsync(new TemplateContext(options)));
     }
 
     [Theory]
