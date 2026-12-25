@@ -252,6 +252,20 @@ public class IfStatementTests
 
         Assert.Equal("value", context.GetValue("x").ToStringValue(context));
     }
+
+    [Theory]
+    [InlineData("break", "1")]
+    [InlineData("continue", "123")]
+    public async Task AsyncConditionFlowsTheCompletionOfElse(string tag, string expected)
+    {
+        var template = new FluidParser().Parse($"{{% for i in (1..3) %}}{{{{ i }}}}{{% if m.no %}}{{% else %}}{{% {tag} %}}{{% endif %}}x{{% endfor %}}");
+
+        var options = new TemplateOptionsBuilder()
+            .ConfigureMemberAccess(strategy => strategy.Register<object, bool>("no", async (obj, name) => { await Task.Delay(1); return false; }))
+            .Build();
+
+        Assert.Equal(expected, await template.RenderAsync(new TemplateContext(options).SetValue("m", new object())));
+    }
 }
 
 sealed class AwaitedExpression : Expression

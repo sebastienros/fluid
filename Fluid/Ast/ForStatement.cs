@@ -191,7 +191,13 @@ public sealed class ForStatement : TagStatement, ISourceable
         {
             if (Else != null)
             {
-                await Else.WriteToAsync(output, encoder, context);
+                var completion = await Else.WriteToAsync(output, encoder, context);
+
+                if (completion != Completion.Normal)
+                {
+                    // The loop has no iteration to stop, so the completion flows to the outer loop
+                    return completion;
+                }
             }
 
             return PopPendingInterrupt(context);
@@ -544,7 +550,8 @@ public sealed class ForStatement : TagStatement, ISourceable
             if (Else != null)
             {
                 var elseStmt = context.GetStatementMethodName(Else);
-                context.WriteLine($"await {elseStmt}({context.WriterName}, {context.EncoderName}, {context.ContextName});");
+                context.WriteLine($"var elseCompletion = await {elseStmt}({context.WriterName}, {context.EncoderName}, {context.ContextName});");
+                context.WriteLine("if (elseCompletion != Completion.Normal) return elseCompletion;");
             }
             context.WriteLine($"return {context.ContextName}.HasPendingInterrupts ? {context.ContextName}.PopInterrupt() : Completion.Normal;");
         }
