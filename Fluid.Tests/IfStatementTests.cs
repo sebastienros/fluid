@@ -212,6 +212,18 @@ public class IfStatementTests
     }
 
     [Fact]
+    public async Task AsyncConditionStripsTheWhitespaceOfABlankBlock()
+    {
+        var template = new FluidParser().Parse("[{% if m.yes %} {% assign x = 1 %} {% assign y = m.yes %} {% endif %}{{ x }}{{ y }}]");
+
+        var options = new TemplateOptionsBuilder()
+            .ConfigureMemberAccess(strategy => strategy.Register<object, bool>("yes", async (obj, name) => { await Task.Delay(1); return true; }))
+            .Build();
+
+        Assert.Equal("[1true]", await template.RenderAsync(new TemplateContext(options).SetValue("m", new object())));
+    }
+
+    [Fact]
     public async Task IfExecutesAssignInElseBranchWhenWhitespaceOrCommentOnly()
     {
         var e = new IfStatement(
