@@ -33,7 +33,8 @@ public sealed class CompositeFluidTemplate : IFluidTemplate, IStatementList
     public IReadOnlyList<IFluidTemplate> Templates { get; }
 
     /// <summary>
-    /// Gets the statements of all the templates.
+    /// Gets the statements of all the templates. A template that doesn't implement <see cref="IStatementList"/>, such as
+    /// a compiled one, is a single <see cref="TemplateStatement"/>.
     /// </summary>
     public IReadOnlyList<Statement> Statements { get; }
 
@@ -212,6 +213,12 @@ public sealed class CompositeFluidTemplate : IFluidTemplate, IStatementList
             else if (template is IStatementList statementList)
             {
                 statements.AddRange(statementList.Statements);
+                ends.Add(statements.Count);
+            }
+            else
+            {
+                // A compiled or custom template, whose statements are not known.
+                statements.Add(new TemplateStatement(template));
                 ends.Add(statements.Count);
             }
         }

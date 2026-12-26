@@ -501,6 +501,11 @@ public class AstVisitor
         return renderStatement;
     }
 
+    protected internal virtual Statement VisitTemplateStatement(TemplateStatement templateStatement)
+    {
+        return templateStatement;
+    }
+
     protected internal virtual Statement VisitTextSpanStatement(TextSpanStatement textSpanStatement)
     {
         return textSpanStatement;

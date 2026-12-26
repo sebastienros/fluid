@@ -381,6 +381,13 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         return callbackStatement;
     }
 
+    protected internal override Statement VisitTemplateStatement(TemplateStatement templateStatement)
+    {
+        // The template can't be followed, and it renders in this scope.
+        UseAllEnclosingLoops();
+        return templateStatement;
+    }
+
     protected internal override Statement VisitEmptyTagStatement(EmptyTagStatement emptyTagStatement)
     {
         UseAllEnclosingLoops();

@@ -612,6 +612,11 @@ public class AstRewriter : AstVisitor
         return renderStatement;
     }
 
+    protected internal override Statement VisitTemplateStatement(TemplateStatement templateStatement)
+    {
+        return templateStatement;
+    }
+
     protected internal override Statement VisitTextSpanStatement(TextSpanStatement textSpanStatement)
     {
         return textSpanStatement;

@@ -3,6 +3,7 @@ using Fluid.ViewEngine;
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Encodings.Web;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -144,6 +145,97 @@ public class ViewEngineTests
         await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
 
         Assert.Equal("[ViewStart]5", sw.ToString());
+    }
+
+    // A template that only implements IFluidTemplate, like a compiled one.
+    private sealed class CustomTemplate(Func<IFluidOutput, TextEncoder, TemplateContext, ValueTask> render) : IFluidTemplate
+    {
+        public ValueTask RenderAsync(IFluidOutput output, TextEncoder encoder, TemplateContext context) => render(output, encoder, context);
+    }
+
+    private static CustomTemplate CreateCustomTemplate(string text, bool suspends, string layout = null) => new(async (output, encoder, context) =>
+    {
+        if (suspends)
+        {
+            await Task.Yield();
+        }
+
+        if (layout != null)
+        {
+            context.AmbientValues[Constants.LayoutIndex] = layout;
+        }
+
+        output.Write(text);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShouldRenderViewStartsReplacedByCustomTemplates(bool suspends)
+    {
+        _mockFileProvider.Add("Views/Home/Index.liquid", "[View]");
+        _mockFileProvider.Add("Views/Home/_ViewStart.liquid", "[ViewStart1]");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "[ViewStart2]");
+
+        _options.TemplateOptionsBuilder.WithTemplateParsed((path, template) =>
+            path == "Home/_ViewStart.liquid" ? CreateCustomTemplate("[custom]", suspends) : template);
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Home/Index.liquid", new TemplateContext());
+
+        Assert.Equal("[ViewStart2][custom][View]", sw.ToString());
+    }
+
+    [Fact]
+    public async Task ShouldRenderViewStartsReplacedByCustomTemplatesWhenTheViewIsRewritten()
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "{{ 1 | plus: 2 }}");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "[ViewStart]");
+
+        // The view is composed with the custom template before the callback receives it.
+        _options.TemplateOptionsBuilder.WithTemplateParsed((path, template) =>
+            path == "_ViewStart.liquid"
+                ? CreateCustomTemplate("[custom]", suspends: false)
+                : new Visitors.ReplaceTwosVisitor(Values.NumberValue.Create(4)).VisitTemplate(template));
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("[custom]5", sw.ToString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShouldApplyTheLayoutSetByACustomViewStart(bool suspends)
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "[View]");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "");
+        _mockFileProvider.Add("Views/_Layout.liquid", "[Layout]{% renderbody %}[Footer]");
+
+        _options.TemplateOptionsBuilder.WithTemplateParsed((path, template) =>
+            path == "_ViewStart.liquid" ? CreateCustomTemplate("[custom]", suspends, layout: "_Layout") : template);
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("[Layout][custom][View][Footer]", sw.ToString());
+    }
+
+    [Fact]
+    public async Task ShouldApplyLayoutsWhenTemplatesAreWrappedInCustomTemplates()
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "[View{{ title }}]");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "{% layout '_Layout' %}{% assign title = '!' %}[ViewStart]");
+        _mockFileProvider.Add("Views/_Layout.liquid", "{% layout '_Outer' %}[Layout]{% renderbody %}");
+        _mockFileProvider.Add("Views/_Outer.liquid", "[Outer]{% renderbody %}[Footer]");
+
+        _options.TemplateOptionsBuilder.WithTemplateParsed((path, template) => new CustomTemplate(template.RenderAsync));
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("[Outer][Layout][ViewStart][View!][Footer]", sw.ToString());
     }
 
     [Theory]
