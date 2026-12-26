@@ -95,17 +95,6 @@ public abstract class ObjectValueBase : FluidValue
         return GetValueAsync(name, context, name.Contains('.'), accessor);
     }
 
-    /// <summary>
-    /// Reads a member like <see cref="GetValueAsync(string, TemplateContext)"/>, except that a member that doesn't exist
-    /// is nil: it isn't an undefined variable, even with <see cref="TemplateOptions.StrictVariables"/>, and the
-    /// <see cref="TemplateContext.Undefined"/> delegate isn't called.
-    /// </summary>
-    internal ValueTask<FluidValue> GetValueOrNilAsync(string name, TemplateContext context)
-    {
-        var accessor = context.Options.MemberAccessStrategy.GetAccessor(Value.GetType(), name, context.Options.ModelNamesComparer);
-        return GetValueAsync(name, context, name.Contains('.'), accessor, undefinedIsNil: true);
-    }
-
     internal ValueTask<FluidValue> GetValueAsync(string name, TemplateContext context, bool nameHasDot, ref AccessorCacheEntry cache)
     {
         return GetValueAsync(name, context, nameHasDot, GetAccessorCached(name, context, ref cache));
@@ -159,7 +148,7 @@ public abstract class ObjectValueBase : FluidValue
         return accessor;
     }
 
-    private ValueTask<FluidValue> GetValueAsync(string name, TemplateContext context, bool nameHasDot, MemberAccessor accessor, bool undefinedIsNil = false)
+    private ValueTask<FluidValue> GetValueAsync(string name, TemplateContext context, bool nameHasDot, MemberAccessor accessor)
     {
         if (nameHasDot)
         {
@@ -169,7 +158,7 @@ public abstract class ObjectValueBase : FluidValue
 
                 if (!task.IsCompletedSuccessfully)
                 {
-                    return AwaitedDirect(task, name, context, undefinedIsNil);
+                    return AwaitedDirect(task, name, context);
                 }
 
                 var directValue = task.Result;
@@ -180,7 +169,7 @@ public abstract class ObjectValueBase : FluidValue
                 }
             }
 
-            return GetNestedValueAsync(name, context, undefinedIsNil);
+            return GetNestedValueAsync(name, context);
         }
 
         if (accessor != null)
@@ -194,7 +183,7 @@ public abstract class ObjectValueBase : FluidValue
             return Awaited(task);
         }
 
-        if (undefinedIsNil)
+        if (context.IgnoresUndefinedMembers)
         {
             return NilValue.Instance;
         }
@@ -217,15 +206,14 @@ public abstract class ObjectValueBase : FluidValue
         async ValueTask<FluidValue> AwaitedDirect(
             ValueTask<FluidValue> task,
             string memberName,
-            TemplateContext ctx,
-            bool nilIfUndefined)
+            TemplateContext ctx)
         {
             var directValue = await task;
-            return directValue ?? await GetNestedValueAsync(memberName, ctx, nilIfUndefined);
+            return directValue ?? await GetNestedValueAsync(memberName, ctx);
         }
     }
 
-    private async ValueTask<FluidValue> GetNestedValueAsync(string name, TemplateContext context, bool undefinedIsNil)
+    private async ValueTask<FluidValue> GetNestedValueAsync(string name, TemplateContext context)
     {
         var members = name.Split(MemberSeparators);
         var target = Value;
@@ -244,7 +232,7 @@ public abstract class ObjectValueBase : FluidValue
 
             if (accessor == null)
             {
-                if (undefinedIsNil)
+                if (context.IgnoresUndefinedMembers)
                 {
                     return NilValue.Instance;
                 }
