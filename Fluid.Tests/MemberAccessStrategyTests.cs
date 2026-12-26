@@ -512,8 +512,12 @@ public class MemberAccessStrategyTests
         var options = new TemplateOptionsBuilder()
             .AddValueConverter(static value => value is DateTime or string or long or decimal ? "converted" : null)
             .Build();
-        var context = new TemplateContext(new TypedMembersModel(), options);
 
+        // Typed as object, so that the source generator doesn't infer an accessor for the model.
+        object model = new TypedMembersModel();
+        var context = new TemplateContext(model, options);
+
+        Assert.Equal("PropertyInfoAccessor", options.MemberAccessStrategy.GetAccessor(typeof(TypedMembersModel), "Date", options.ModelNamesComparer).GetType().Name);
         Assert.Equal(
             "converted|converted|converted|converted",
             await _parser.Parse("{{ Date }}|{{ Text }}|{{ Number }}|{{ Decimal }}").RenderAsync(context));
@@ -522,7 +526,7 @@ public class MemberAccessStrategyTests
     [Fact]
     public async Task TypedMembersShouldKeepTheirValueWithoutValueConverters()
     {
-        var model = new TypedMembersModel();
+        object model = new TypedMembersModel();
         var context = new TemplateContext(model, new TemplateOptionsBuilder().Build());
 
         Assert.Equal("text|1.5|true|3", await _parser.Parse("{{ Text }}|{{ Decimal }}|{{ Flag }}|{{ Count }}").RenderAsync(context));
