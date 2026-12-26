@@ -1,33 +1,60 @@
+using System.Runtime.CompilerServices;
 using Fluid.Ast;
+using Fluid.Parser;
+using Fluid.Values;
 
 namespace Fluid.SourceGeneration;
 
 /// <summary>
-/// Finds the loops whose <c>forloop</c> variable a compiled template can read, so that the other loops don't
+/// Finds the loops whose <c>forloop</c> variable a template can read, so that the other loops don't
 /// create and update it.
 /// </summary>
 /// <remarks>
-/// A loop is a <see cref="ForStatement"/>, or a <see cref="RenderStatement"/> with a <c>for</c> argument. The analysis follows everything that runs inside a loop: its body, the templates
-/// it includes (which share its scope) and the macros it calls (which run in the caller's scope). A template
-/// rendered with <c>render</c> is isolated and only sees the loop of a <c>render ... for</c>.
+/// A loop is a <see cref="ForStatement"/>, or a <see cref="RenderStatement"/> with a <c>for</c> argument. The analysis
+/// follows everything that runs inside a loop: its body and, when a template is compiled, the templates it includes
+/// (which share its scope) and the macros it calls (which run in the caller's scope). A template rendered with
+/// <c>render</c> is isolated and only sees the loop of a <c>render ... for</c>.
+///
+/// When a template is parsed, neither is known: the templates are loaded when it renders, and an <c>include</c>, an
+/// <c>assign</c> or the model can give another value to the name of a macro. A loop with an <c>include</c> or a call
+/// keeps its variable, which also makes the result for a loop only depend on what is written inside it.
 ///
 /// The analysis is conservative: a loop keeps its variable as soon as something it can't follow runs inside it,
-/// such as a filter that isn't built in, a function that isn't a macro of the template, or a variable whose name
-/// is computed. Only .NET code that reads the variable through the <see cref="TemplateContext"/>, from a member
-/// accessor, a value converter, a context callback or a custom value, can't be detected.
+/// such as a filter that isn't built in, a function that isn't a macro of the template, a custom tag/statement, an
+/// unresolved <c>include</c>, or a variable whose name is computed. Only .NET code that reads the variable through the
+/// <see cref="TemplateContext"/>, from a member accessor, a value converter, a context callback or a custom value,
+/// can't be detected.
 /// </remarks>
 internal sealed class ForLoopUsageAnalysis : AstVisitor
 {
-    private static readonly HashSet<string> BuiltInFilters = GetBuiltInFilters();
+    private static readonly Dictionary<string, FilterDelegate> BuiltInFilters = GetBuiltInFilters();
+
+    [ThreadStatic]
+    private static ForLoopUsageAnalysis t_interpreterInstance;
+
+    // The largest number of loops for which the instance is kept, so that a large template doesn't pin its buffers.
+    private const int MaxReusedLoops = 128;
 
     private readonly Func<string, IStatementList> _resolveTemplate;
     private readonly Dictionary<string, List<MacroStatement>> _macros;
     private readonly HashSet<Statement> _loopsUsingVariable = [];
-    private readonly HashSet<string> _templatesInProgress = new(StringComparer.Ordinal);
-    private readonly HashSet<MacroStatement> _macrosInProgress = [];
+    private HashSet<string> _templatesInProgress;
+    private HashSet<MacroStatement> _macrosInProgress;
+
+    // The loops of a parsed template, or null when the template is compiled.
+    private readonly List<ForStatement> _visitedForStatements;
+    private bool _usesOuterForLoop;
+
+    // Whether the template can keep the self object in a variable, which then reads the forloop of any loop.
+    private bool _readsSelf;
 
     // The loops enclosing the node being visited, innermost last.
     private List<Statement> _loops = [];
+
+    private ForLoopUsageAnalysis()
+    {
+        _visitedForStatements = [];
+    }
 
     private ForLoopUsageAnalysis(Func<string, IStatementList> resolveTemplate, Dictionary<string, List<MacroStatement>> macros)
     {
@@ -36,7 +63,7 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
     }
 
     /// <summary>
-    /// Analyzes a template and the templates it references.
+    /// Analyzes a template and the templates it references for source generation.
     /// </summary>
     /// <param name="template">The template.</param>
     /// <param name="referencedTemplates">The templates referenced by <c>render</c>, <c>include</c> and <c>from</c>, by path.</param>
@@ -62,9 +89,118 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
     }
 
     /// <summary>
-    /// Gets whether the <c>forloop</c> variable of a loop can be read.
+    /// Analyzes a parsed template for interpreted execution, updating every visited <see cref="ForStatement"/>
+    /// with whether its <c>forloop</c> variable can be read, and returning whether the template can read an
+    /// outer <c>forloop</c> variable (such as from <c>render ... for</c>).
     /// </summary>
-    public bool UsesForLoop(Statement loop) => _loopsUsingVariable.Contains(loop);
+    public static bool AnalyzeForInterpreter(IReadOnlyList<Statement> statements)
+    {
+        if (statements is null || statements.Count == 0)
+        {
+            return false;
+        }
+
+        var analysis = t_interpreterInstance;
+        if (analysis is null)
+        {
+            analysis = new ForLoopUsageAnalysis();
+        }
+        else
+        {
+            t_interpreterInstance = null;
+        }
+
+        try
+        {
+            analysis.VisitStatements(statements);
+
+            var visited = analysis._visitedForStatements;
+            var used = analysis._loopsUsingVariable;
+            for (var i = 0; i < visited.Count; i++)
+            {
+                var forStatement = visited[i];
+                forStatement.UsesForLoop = used.Contains(forStatement);
+            }
+
+            return analysis._usesOuterForLoop;
+        }
+        finally
+        {
+            if (analysis._visitedForStatements.Count <= MaxReusedLoops)
+            {
+                analysis.Reset();
+                t_interpreterInstance = analysis;
+            }
+        }
+    }
+
+    private void Reset()
+    {
+        _loopsUsingVariable.Clear();
+        _visitedForStatements.Clear();
+        _loops.Clear();
+        _usesOuterForLoop = false;
+        _readsSelf = false;
+    }
+
+    /// <summary>
+    /// Gets whether the <c>forloop</c> variable of a loop can be read in a compiled template.
+    /// </summary>
+    public bool UsesForLoop(Statement loop) => _readsSelf || _loopsUsingVariable.Contains(loop);
+
+    /// <summary>
+    /// Gets whether a filter has the name of a built-in one, which the analysis takes it for, but isn't it.
+    /// </summary>
+    public static bool ReplacesBuiltInFilter(FilterCollection filters)
+    {
+        foreach (var filter in filters)
+        {
+            if (BuiltInFilters.TryGetValue(filter.Key, out var builtIn) && !builtIn.Equals(filter.Value))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public override Statement Visit(Statement statement) => CanVisitDeeper() ? base.Visit(statement) : statement;
+
+    public override Expression Visit(Expression expression) => CanVisitDeeper() ? base.Visit(expression) : expression;
+
+    /// <summary>
+    /// Gets whether there is enough stack to visit a node. A template can nest deeper than the visitor can follow, for
+    /// instance with a long chain of filters and no <see cref="FluidParserOptions.MaxRecursionDepth"/>.
+    /// </summary>
+    private bool CanVisitDeeper()
+    {
+        if (_visitedForStatements is null)
+        {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
+            return true;
+        }
+
+#if NET8_0_OR_GREATER
+        if (RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        {
+            return true;
+        }
+#else
+        try
+        {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
+            return true;
+        }
+        catch (InsufficientExecutionStackException)
+        {
+        }
+#endif
+
+        // The template is valid, so parsing it can't fail: like anything that can't be followed, the node keeps the
+        // variable of the loops around it. The loops inside it aren't visited, and keep theirs by default.
+        UseAllEnclosingLoops();
+        return false;
+    }
 
     private void VisitStatements(IReadOnlyList<Statement> statements)
     {
@@ -76,12 +212,15 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
 
     protected internal override Statement VisitForStatement(ForStatement forStatement)
     {
+        _visitedForStatements?.Add(forStatement);
+
         // The source and modifiers are evaluated before the loop starts, and the else block runs without it.
         Visit(forStatement.Source);
         Visit(forStatement.Limit);
         Visit(forStatement.Offset);
 
         _loops.Add(forStatement);
+        AnalyzeLoopVariable(forStatement.Identifier);
         VisitStatements(forStatement.Statements);
         _loops.RemoveAt(_loops.Count - 1);
 
@@ -90,17 +229,35 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         return forStatement;
     }
 
+    protected internal override Statement VisitTableRowStatement(TableRowStatement tableRowStatement)
+    {
+        AnalyzeLoopVariable(tableRowStatement.Identifier);
+        return base.VisitTableRowStatement(tableRowStatement);
+    }
+
+    private void AnalyzeLoopVariable(string identifier)
+    {
+        // An item named forloop or parentloop hides the variable of the loops around it: a loop inside this one has no
+        // parent, and its parentloop is then the one of an outer loop.
+        if (IsName(identifier, "forloop") || IsName(identifier, "parentloop"))
+        {
+            UseAllEnclosingLoops();
+        }
+    }
+
     protected internal override Statement VisitIncludeStatement(IncludeStatement includeStatement)
     {
+        Visit(includeStatement.Path);
         Visit(includeStatement.With);
         Visit(includeStatement.For);
 
-        foreach (var assignStatement in includeStatement.AssignStatements)
+        for (var i = 0; i < includeStatement.AssignStatements.Count; i++)
         {
-            Visit(assignStatement);
+            Visit(includeStatement.AssignStatements[i]);
         }
 
-        if (!SourceGenerationContext.TryGetLiteralString(includeStatement.Path, out var path) ||
+        if (_resolveTemplate is null ||
+            !SourceGenerationContext.TryGetLiteralString(includeStatement.Path, out var path) ||
             _resolveTemplate(path) is not { } template)
         {
             UseAllEnclosingLoops();
@@ -108,6 +265,7 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         }
 
         // A template that includes itself is followed once.
+        _templatesInProgress ??= new HashSet<string>(StringComparer.Ordinal);
         if (!_templatesInProgress.Add("include:" + path))
         {
             UseAllEnclosingLoops();
@@ -128,15 +286,15 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         Visit(renderStatement.With);
         Visit(renderStatement.For);
 
-        foreach (var assignStatement in renderStatement.AssignStatements)
+        for (var i = 0; i < renderStatement.AssignStatements.Count; i++)
         {
-            Visit(assignStatement);
+            Visit(renderStatement.AssignStatements[i]);
         }
 
-        if (_resolveTemplate(renderStatement.Path) is not { } template)
+        if (_resolveTemplate is null || _resolveTemplate(renderStatement.Path) is not { } template)
         {
-            UseAllEnclosingLoops();
-
+            // A rendered template is isolated and cannot read enclosing loops (unless `self` was passed
+            // in its arguments, which visiting With, For and AssignStatements above already catches).
             if (renderStatement.For != null)
             {
                 _loopsUsingVariable.Add(renderStatement);
@@ -154,6 +312,7 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
             _loops.Add(renderStatement);
         }
 
+        _templatesInProgress ??= new HashSet<string>(StringComparer.Ordinal);
         if (_templatesInProgress.Add("render:" + renderStatement.Path))
         {
             VisitStatements(template.Statements);
@@ -170,14 +329,43 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         return renderStatement;
     }
 
-    protected internal override Statement VisitMacroStatement(MacroStatement macroStatement)
+    protected internal override Statement VisitFromStatement(FromStatement fromStatement)
     {
-        foreach (var argument in macroStatement.Arguments)
+        Visit(fromStatement.Path);
+
+        if (_resolveTemplate is not null &&
+            SourceGenerationContext.TryGetLiteralString(fromStatement.Path, out var path) &&
+            _resolveTemplate(FromStatement.GetTemplatePath(path)) is { } template)
         {
-            Visit(argument.Expression);
+            _templatesInProgress ??= new HashSet<string>(StringComparer.Ordinal);
+            var key = "from:" + path;
+            if (_templatesInProgress.Add(key))
+            {
+                VisitStatements(template.Statements);
+                _templatesInProgress.Remove(key);
+            }
+            else
+            {
+                UseAllEnclosingLoops();
+            }
+
+            return fromStatement;
         }
 
-        // The body runs where the macro is called, which VisitMemberExpression follows. Its own loops are analyzed
+        // Unresolved `from` executes the imported template in a child scope of the current scope.
+        UseAllEnclosingLoops();
+
+        return fromStatement;
+    }
+
+    protected internal override Statement VisitMacroStatement(MacroStatement macroStatement)
+    {
+        for (var i = 0; i < macroStatement.Arguments.Count; i++)
+        {
+            Visit(macroStatement.Arguments[i].Expression);
+        }
+
+        // The body runs where the macro is called, which VisitMemberExpression handles. Its own loops are analyzed
         // here too, in case the macro is never called by the template.
         var enclosingLoops = _loops;
         _loops = [];
@@ -187,10 +375,63 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         return macroStatement;
     }
 
+    protected internal override Statement VisitCallbackStatement(CallbackStatement callbackStatement)
+    {
+        UseAllEnclosingLoops();
+        return callbackStatement;
+    }
+
+    protected internal override Statement VisitEmptyTagStatement(EmptyTagStatement emptyTagStatement)
+    {
+        UseAllEnclosingLoops();
+        return emptyTagStatement;
+    }
+
+    protected internal override Statement VisitEmptyBlockStatement(EmptyBlockStatement emptyBlockStatement)
+    {
+        UseAllEnclosingLoops();
+        return base.VisitEmptyBlockStatement(emptyBlockStatement);
+    }
+
+    protected internal override Statement VisitParserTagStatement<T>(ParserTagStatement<T> parserTagStatement)
+    {
+        UseAllEnclosingLoops();
+        return parserTagStatement;
+    }
+
+    protected internal override Statement VisitParserBlockStatement<T>(ParserBlockStatement<T> parserBlockStatement)
+    {
+        UseAllEnclosingLoops();
+        return base.VisitParserBlockStatement(parserBlockStatement);
+    }
+
+    public override Statement VisitOtherStatement(Statement statement)
+    {
+        if (statement is DocStatement)
+        {
+            return statement;
+        }
+
+        UseAllEnclosingLoops();
+
+        if (statement is TagStatement tagStatement)
+        {
+            VisitStatements(tagStatement.Statements);
+        }
+
+        return statement;
+    }
+
+    public override Expression VisitOtherExpression(Expression expression)
+    {
+        UseAllEnclosingLoops();
+        return expression;
+    }
+
     protected internal override Expression VisitFilterExpression(FilterExpression filterExpression)
     {
         // A custom filter receives the TemplateContext and can read the variable.
-        if (!BuiltInFilters.Contains(filterExpression.Name))
+        if (!BuiltInFilters.ContainsKey(filterExpression.Name))
         {
             UseAllEnclosingLoops();
         }
@@ -205,17 +446,17 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         AnalyzeVariableAccess(segments);
         AnalyzeFunctionCalls(segments);
 
-        foreach (var segment in segments)
+        for (var i = 0; i < segments.Count; i++)
         {
-            switch (segment)
+            switch (segments[i])
             {
                 case IndexerSegment indexer:
                     Visit(indexer.Expression);
                     break;
                 case FunctionCallSegment call:
-                    foreach (var argument in call.Arguments)
+                    for (var j = 0; j < call.Arguments.Count; j++)
                     {
-                        Visit(argument.Expression);
+                        Visit(call.Arguments[j].Expression);
                     }
                     break;
             }
@@ -226,9 +467,27 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
 
     private void AnalyzeVariableAccess(IReadOnlyList<MemberSegment> segments)
     {
-        if (segments.Count == 0 || !TryGetName(segments[0], out var variable))
+        var start = 0;
+        string variable = null;
+        while (start < segments.Count && TryGetName(segments[start], out variable) && IsName(variable, SelfValue.Name))
         {
-            // A variable whose name is computed, like {{ [name] }}, can be the loop variable.
+            start++;
+        }
+
+        if (start > 0 && start == segments.Count)
+        {
+            // `self` (or `self.self`) itself is read as a value, so any variable in scope can be read through it. A loop
+            // that starts later can be read too, which TemplateContext.KeepsForLoop handles in a parsed template.
+            _readsSelf = true;
+            UseAllEnclosingLoops();
+            return;
+        }
+
+        if (start >= segments.Count || !TryGetName(segments[start], out variable))
+        {
+            // A variable whose name is computed, like {{ [name] }} or {{ self[name] }}, can be the loop variable, or self,
+            // whose value is self too unless the last segment names one of its members.
+            _readsSelf |= !TryGetName(segments[segments.Count - 1], out var last) || IsName(last, SelfValue.Name);
             UseAllEnclosingLoops();
             return;
         }
@@ -248,12 +507,21 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
             return;
         }
 
-        var i = 1;
+        var i = start + 1;
         string property = null;
         while (i < segments.Count && TryGetName(segments[i], out property) && IsName(property, "parentloop"))
         {
             outerLoops++;
             i++;
+        }
+
+        // The walk stops on the first segment that isn't parentloop: a named one is a property, anything else
+        // (a computed index or a call) leaves property null.
+        var hasNamedProperty = i < segments.Count && property != null;
+
+        if (!hasNamedProperty || outerLoops >= _loops.Count)
+        {
+            _usesOuterForLoop = true;
         }
 
         if (_loops.Count == 0)
@@ -265,9 +533,7 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         // A chain that goes past the loops of this template still goes through them.
         var loop = Math.Max(0, _loops.Count - 1 - outerLoops);
 
-        // The walk stops on the first segment that isn't parentloop: a named one is a property, anything else
-        // (a computed index or a call) leaves property null.
-        var first = i < segments.Count && property != null
+        var first = hasNamedProperty
             // A property of a loop, like forloop.index or forloop.parentloop.index. The loops in between are
             // used too, since the outer loop is reached through their variable, and parentloop is set by them.
             ? loop
@@ -284,9 +550,9 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
     private void AnalyzeFunctionCalls(IReadOnlyList<MemberSegment> segments)
     {
         var calls = 0;
-        foreach (var segment in segments)
+        for (var i = 0; i < segments.Count; i++)
         {
-            if (segment is FunctionCallSegment)
+            if (segments[i] is FunctionCallSegment)
             {
                 calls++;
             }
@@ -298,12 +564,15 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         }
 
         // A macro of the template, like {{ field('name') }}, runs in the scope of the call.
-        if (calls == 1 && segments.Count == 2 && segments[1] is FunctionCallSegment &&
+        if (_macros is not null &&
+            calls == 1 && segments.Count == 2 && segments[1] is FunctionCallSegment &&
             TryGetName(segments[0], out var name) &&
             _macros.TryGetValue(NormalizeName(name), out var macros))
         {
-            foreach (var macro in macros)
+            _macrosInProgress ??= [];
+            for (var i = 0; i < macros.Count; i++)
             {
+                var macro = macros[i];
                 if (!_macrosInProgress.Add(macro))
                 {
                     // A recursive macro is followed once.
@@ -318,15 +587,17 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
             return;
         }
 
-        // Any other function can be .NET code that receives the TemplateContext.
+        // Any other function can be .NET code that receives the TemplateContext, or a macro that isn't known.
         UseAllEnclosingLoops();
     }
 
     private void UseAllEnclosingLoops()
     {
-        foreach (var loop in _loops)
+        _usesOuterForLoop = true;
+
+        for (var i = 0; i < _loops.Count; i++)
         {
-            _loopsUsingVariable.Add(loop);
+            _loopsUsingVariable.Add(_loops[i]);
         }
     }
 
@@ -348,18 +619,49 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
 
     // Variable names are compared with TemplateOptions.ModelNamesComparer, which is only known at render time.
     // Ignoring case and underscores matches a name the way any of the built-in comparers can.
-    private static bool IsName(string name, string expected) => NormalizeName(name) == expected;
+    // `expected` must be lowercase ASCII with no underscores.
+    private static bool IsName(string name, string expected)
+    {
+        var j = 0;
+        for (var i = 0; i < name.Length; i++)
+        {
+            var c = name[i];
+            if (c == '_')
+            {
+                continue;
+            }
+
+            if (j >= expected.Length)
+            {
+                return false;
+            }
+
+            if (c >= 'A' && c <= 'Z')
+            {
+                c = (char)(c | 0x20);
+            }
+
+            if (c != expected[j])
+            {
+                return false;
+            }
+
+            j++;
+        }
+
+        return j == expected.Length;
+    }
 
     private static string NormalizeName(string name) => name.Replace("_", "").ToLowerInvariant();
 
-    private static HashSet<string> GetBuiltInFilters()
+    private static Dictionary<string, FilterDelegate> GetBuiltInFilters()
     {
-        var options = new TemplateOptionsBuilder().WithColorFilters().WithMoneyFilters().Build();
-        var filters = new HashSet<string>(StringComparer.Ordinal);
+        // Without building options, which check their filters against these ones.
+        var filters = new Dictionary<string, FilterDelegate>(StringComparer.Ordinal);
 
-        foreach (var filter in options.Filters)
+        foreach (var filter in new TemplateOptionsBuilder().WithColorFilters().WithMoneyFilters().FilterCollection)
         {
-            filters.Add(filter.Key);
+            filters[filter.Key] = filter.Value;
         }
 
         return filters;

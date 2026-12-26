@@ -1,4 +1,5 @@
 using System.Globalization;
+using Fluid.SourceGeneration;
 using Fluid.Values;
 using System.Collections.ObjectModel;
 using System.Text.Json;
@@ -61,6 +62,7 @@ public sealed class TemplateOptions
     internal TemplateOptions(TemplateOptionsBuilder builder)
     {
         _filters = builder.FilterCollection.ToReadOnly();
+        ReplacesBuiltInFilter = ForLoopUsageAnalysis.ReplacesBuiltInFilter(_filters);
         _valueConverters = builder.ValueConverterList.ToArray();
         _memberAccessStrategyFactory = builder.MemberAccessStrategyFactory;
         _memberAccessConfigurations = builder.MemberAccessConfigurationList.ToArray();
@@ -276,6 +278,11 @@ public sealed class TemplateOptions
     public bool Greedy { get; }
 
     internal Scope GlobalScope { get; }
+
+    /// <summary>
+    /// Gets whether a filter with the name of a built-in one is another filter, which can read any variable.
+    /// </summary>
+    internal bool ReplacesBuiltInFilter { get; }
 
     internal Func<object, object>[] ValueConverterArray => _valueConverters;
 
