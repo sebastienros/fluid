@@ -1045,34 +1045,49 @@ public class MiscFiltersTests
         Assert.Equal("SUNDAY 2 JULY 2017 00:00:00", resultUS.ToStringValue(context));
     }
 
+    // The expected results are the ones of StringUtils.to_utf8_handle in https://github.com/Shopify/liquid-spec.
     [Theory]
-    [InlineData("SomeThing", "some-thing")]
-    [InlineData("capsONInside", "caps-on-inside")]
-    [InlineData("CAPSOnOUTSIDE", "caps-on-outside")]
+    [InlineData("SomeThing", "something")]
+    [InlineData("capsONInside", "capsoninside")]
+    [InlineData("CAPSOnOUTSIDE", "capsonoutside")]
     [InlineData("ALLCAPS", "allcaps")]
-    [InlineData("One1Two2Three3", "one1-two2-three3")]
+    [InlineData("One1Two2Three3", "one1two2three3")]
     [InlineData("ONE1TWO2THREE3", "one1two2three3")]
-    [InlineData("First_Second_ThirdHi", "first-second-third-hi")]
+    [InlineData("First_Second_ThirdHi", "first_second_thirdhi")]
     [InlineData("100% M & Ms!!!", "100-m-ms")]
     [InlineData("!!!100% M & Ms", "100-m-ms")]
-    [InlineData("!HelloWorld", "hello-world")]
+    [InlineData("!HelloWorld", "helloworld")]
     [InlineData("hello world", "hello-world")]
     [InlineData("  my-first-post  ", "my-first-post")]
     [InlineData("red t-shirt", "red-t-shirt")]
     [InlineData("product 2 pack", "product-2-pack")]
     [InlineData("men's shoes", "mens-shoes")]
-    [InlineData("men\u2019s shoes", "mens-shoes")]
+    [InlineData("men\u2019s shoes", "men-s-shoes")]
     [InlineData("HELLO WORLD", "hello-world")]
     [InlineData("T-SHIRT XL", "t-shirt-xl")]
     [InlineData("ROCK'N'ROLL", "rocknroll")]
     [InlineData("ALLCAPS!", "allcaps")]
-    [InlineData("CAF\u00C9 CR\u00C8ME", "caf\u00E9-cr\u00E8me")]
+    [InlineData("CAFÉ CRÈME", "cafe-creme")]
     [InlineData("shirt (red) [new]", "shirt-red-new")]
     [InlineData("item[0]", "item0")]
     [InlineData("24\"TV", "24tv")]
     [InlineData("cafe\u0301s", "cafes")]
     [InlineData(" - ", "")]
     [InlineData("", "")]
+    [InlineData("Land-Österreich", "land-osterreich")]
+    [InlineData("Straße", "strasse")]
+    [InlineData("สวัสดี", "สวัสดี")]
+    [InlineData("Привет Мир", "привет-мир")]
+    [InlineData("日本語 テスト", "日本語-テスト")]
+    [InlineData("I ❤ Fluid", "i-❤-fluid")]
+    [InlineData("_private_", "_private_")]
+    [InlineData("Men's T-Shirts (Red)", "mens-t-shirts-red")]
+    [InlineData("İstanbul", "i\u0307stanbul")]
+    [InlineData("½ price", "price")]
+    [InlineData("Health potion", "health-potion")]
+    [InlineData("D'Angelo", "dangelo")]
+    [InlineData("iPad (10th gen)", "ipad-10th-gen")]
+    [InlineData("a--b", "a-b")]
     public async Task Handleize(string text, string expected)
     {
         var input = StringValue.Create(text);
@@ -1083,6 +1098,24 @@ public class MiscFiltersTests
         var result = await MiscFilters.Handleize(input, arguments, context);
 
         Assert.Equal(expected, result.ToStringValue(context));
+    }
+
+    [Fact]
+    public async Task HandleizeShouldNotDependOnTheCulture()
+    {
+        var context = new TemplateContext { CultureInfo = new CultureInfo("tr-TR", useUserOverride: false) };
+        var result = await MiscFilters.Handleize(StringValue.Create("BIG TITLE"), new FilterArguments(), context);
+
+        Assert.Equal("big-title", result.ToStringValue(context));
+    }
+
+    [Fact]
+    public async Task HandleizeShouldSeparateWordsOnLoneSurrogates()
+    {
+        var context = new TemplateContext();
+        var result = await MiscFilters.Handleize(StringValue.Create("\u00C9a\uD83Db\uDE00"), new FilterArguments(), context);
+
+        Assert.Equal("ea-b", result.ToStringValue(context));
     }
 
     [Fact]
