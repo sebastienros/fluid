@@ -187,6 +187,42 @@ public class ForLoopUsageInterpreterTests
         Assert.Equal("has1has2", wildcardShadowed);
     }
 
+    [Theory]
+    // The self object can be kept in a variable before the loop starts, in this template or in another one.
+    [InlineData("{% assign s = self %}{% for p in probes %}{{ s.forloop.index }}{% endfor %}")]
+    [InlineData("{% assign s = self %}{% assign k = 'forloop' %}{% for p in probes %}{{ s[k].index }}{% endfor %}")]
+    [InlineData("{% assign k = 'self' %}{% assign s = [k] %}{% for p in probes %}{{ s.forloop.index }}{% endfor %}")]
+    [InlineData("{% assign s = self.self %}{% include 'reads' %}")]
+    public async Task SelfInAVariableKeepsForLoop(string template)
+    {
+        Assert.Equal("12", await RenderWithProbesAsync(template, ("reads", "{% for p in probes %}{{ s.forloop.index }}{% endfor %}")));
+    }
+
+    [Theory]
+    [InlineData("{% for i in (1..2) %}{{ i | upcase }}{% endfor %}")]
+    [InlineData("{% render 'item' for (1..2) %}")]
+    public async Task ReplacedBuiltInFilterKeepsForLoop(string template)
+    {
+        var options = new TemplateOptionsBuilder()
+            .WithFileProvider(new MockFileProvider().Add("item.liquid", "{{ item | upcase }}"))
+            .AddFilter("upcase", (input, arguments, context) => context.GetValue("forloop") is ForLoopValue loop ? NumberValue.Create(loop.Index * 10) : input)
+            .Build();
+
+        Assert.Equal("1020", await Parser.Parse(template).RenderAsync(new TemplateContext(options)));
+    }
+
+    [Fact]
+    public async Task OptInFiltersAreBuiltIn()
+    {
+        var (options, probes) = CreateProbeSetup();
+        var builtIn = options.ToBuilder().WithColorFilters().WithMoneyFilters().Build();
+        var custom = options.ToBuilder().AddFilter("money", (input, arguments, context) => input).Build();
+        var template = Parser.Parse("{% for p in probes %}{{ p.state }}{% endfor %}");
+
+        Assert.Equal("nonenone", await template.RenderAsync(new TemplateContext(builtIn).SetValue("probes", probes)));
+        Assert.Equal("hashas", await template.RenderAsync(new TemplateContext(custom).SetValue("probes", probes)));
+    }
+
     [Fact]
     public async Task ParseTimeAnalysis_IncludeCanRedefineAMacro()
     {

@@ -159,7 +159,7 @@ public sealed class RenderStatement : Statement, ISourceable
         }
         else
         {
-            var usesForLoop = template switch
+            var usesForLoop = context.KeepsForLoop || template switch
             {
                 Fluid.Parser.FluidTemplate fluidTemplate => fluidTemplate.UsesOuterForLoop,
                 Fluid.Parser.CompositeFluidTemplate compositeTemplate => compositeTemplate.UsesOuterForLoop,

@@ -44,6 +44,8 @@ public sealed class SelfValue : FluidValue
     {
         ArgumentNullException.ThrowIfNull(context);
 
+        context.HasSelfObject = true;
+
         return new SelfValue(context.GetFrame(context.LocalScope));
     }
 

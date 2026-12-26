@@ -42,6 +42,10 @@ public class ForLoopUsageTests
     [InlineData("{% for i in (1..3) %}{% if i == 2 %}{% break %}{% endif %}{% continue %}{% endfor %}", "")]
     [InlineData("{% for i in (1..3) %}{{ items[forloop.index0] }}{% endfor %}", "i")]
     [InlineData("{% for i in (1..3) %}{{ items[i] }}{% endfor %}", "")]
+    [InlineData("{% assign s = self %}{% for i in (1..3) %}{{ s.forloop.index }}{% endfor %}", "i")]
+    [InlineData("{% assign s = [name] %}{% for i in (1..3) %}{{ s.forloop.index }}{% endfor %}", "i")]
+    [InlineData("{% assign s = [name].self %}{% for i in (1..3) %}{{ s.forloop.index }}{% endfor %}", "i")]
+    [InlineData("{{ self.title }}{% for i in (1..3) %}{{ i }}{% endfor %}", "")]
     public void Loop_Uses_ForLoop_When_Its_Body_Reads_It(string template, string expected)
     {
         Assert.Equal(expected, UsedLoops(template));

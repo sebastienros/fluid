@@ -336,7 +336,7 @@ public sealed class ForStatement : TagStatement, ISourceable
             return Statement.FromCompletion(PopPendingInterrupt(context));
         }
 
-        var usesForLoop = UsesForLoop;
+        var usesForLoop = UsesForLoop || context.KeepsForLoop;
         var parentLoop = usesForLoop ? context.LocalScope.GetValue("forloop") : null;
 
         var scope = context.EnterScope(ScopeBehavior.WriteThrough);

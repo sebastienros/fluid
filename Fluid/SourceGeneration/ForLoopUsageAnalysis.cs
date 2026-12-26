@@ -27,7 +27,7 @@ namespace Fluid.SourceGeneration;
 /// </remarks>
 internal sealed class ForLoopUsageAnalysis : AstVisitor
 {
-    private static readonly HashSet<string> BuiltInFilters = GetBuiltInFilters();
+    private static readonly Dictionary<string, FilterDelegate> BuiltInFilters = GetBuiltInFilters();
 
     [ThreadStatic]
     private static ForLoopUsageAnalysis t_interpreterInstance;
@@ -44,6 +44,9 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
     // The loops of a parsed template, or null when the template is compiled.
     private readonly List<ForStatement> _visitedForStatements;
     private bool _usesOuterForLoop;
+
+    // Whether the template can keep the self object in a variable, which then reads the forloop of any loop.
+    private bool _readsSelf;
 
     // The loops enclosing the node being visited, innermost last.
     private List<Statement> _loops = [];
@@ -137,12 +140,29 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         _visitedForStatements.Clear();
         _loops.Clear();
         _usesOuterForLoop = false;
+        _readsSelf = false;
     }
 
     /// <summary>
-    /// Gets whether the <c>forloop</c> variable of a loop can be read.
+    /// Gets whether the <c>forloop</c> variable of a loop can be read in a compiled template.
     /// </summary>
-    public bool UsesForLoop(Statement loop) => _loopsUsingVariable.Contains(loop);
+    public bool UsesForLoop(Statement loop) => _readsSelf || _loopsUsingVariable.Contains(loop);
+
+    /// <summary>
+    /// Gets whether a filter has the name of a built-in one, which the analysis takes it for, but isn't it.
+    /// </summary>
+    public static bool ReplacesBuiltInFilter(FilterCollection filters)
+    {
+        foreach (var filter in filters)
+        {
+            if (BuiltInFilters.TryGetValue(filter.Key, out var builtIn) && !builtIn.Equals(filter.Value))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public override Statement Visit(Statement statement) => CanVisitDeeper() ? base.Visit(statement) : statement;
 
@@ -411,7 +431,7 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
     protected internal override Expression VisitFilterExpression(FilterExpression filterExpression)
     {
         // A custom filter receives the TemplateContext and can read the variable.
-        if (!BuiltInFilters.Contains(filterExpression.Name))
+        if (!BuiltInFilters.ContainsKey(filterExpression.Name))
         {
             UseAllEnclosingLoops();
         }
@@ -456,14 +476,18 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
 
         if (start > 0 && start == segments.Count)
         {
-            // `self` (or `self.self`) itself is read as a value, so any variable in scope can be read through it.
+            // `self` (or `self.self`) itself is read as a value, so any variable in scope can be read through it. A loop
+            // that starts later can be read too, which TemplateContext.KeepsForLoop handles in a parsed template.
+            _readsSelf = true;
             UseAllEnclosingLoops();
             return;
         }
 
         if (start >= segments.Count || !TryGetName(segments[start], out variable))
         {
-            // A variable whose name is computed, like {{ [name] }} or {{ self[name] }}, can be the loop variable.
+            // A variable whose name is computed, like {{ [name] }} or {{ self[name] }}, can be the loop variable, or self,
+            // whose value is self too unless the last segment names one of its members.
+            _readsSelf |= !TryGetName(segments[segments.Count - 1], out var last) || IsName(last, SelfValue.Name);
             UseAllEnclosingLoops();
             return;
         }
@@ -630,14 +654,14 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
 
     private static string NormalizeName(string name) => name.Replace("_", "").ToLowerInvariant();
 
-    private static HashSet<string> GetBuiltInFilters()
+    private static Dictionary<string, FilterDelegate> GetBuiltInFilters()
     {
-        var options = new TemplateOptionsBuilder().WithColorFilters().WithMoneyFilters().Build();
-        var filters = new HashSet<string>(StringComparer.Ordinal);
+        // Without building options, which check their filters against these ones.
+        var filters = new Dictionary<string, FilterDelegate>(StringComparer.Ordinal);
 
-        foreach (var filter in options.Filters)
+        foreach (var filter in new TemplateOptionsBuilder().WithColorFilters().WithMoneyFilters().FilterCollection)
         {
-            filters.Add(filter.Key);
+            filters[filter.Key] = filter.Value;
         }
 
         return filters;
