@@ -61,6 +61,26 @@ hello world $123.00
 
 Documentation: https://docs.microsoft.com/en-us/dotnet/api/system.string.format
 
+### handleize
+
+Converts a text to a handle, like the ones in Shopify URLs. `handle` is an alias.
+
+Input
+
+```
+"Men's T-Shirts (Red)" | handleize
+```
+
+Output
+
+```
+mens-t-shirts-red
+```
+
+The result is in lowercase, and each run of spaces and punctuation is a single dash, with none at the start or the end. Quotes, apostrophes, parentheses and brackets are removed without separating words. Unlike in Shopify, pascal and camel case words are split too, so `SomeThing` is `some-thing`, and `_` is a dash.
+
+**Breaking change:** spaces and punctuation used to be removed, so `hello world` was `helloworld`, and an uppercase word was split before its last letter when it wasn't at the end of the text.
+
 ## Color filters
 
 Color filters are opt-in. Register them with `TemplateOptionsBuilder.WithColorFilters()`:
