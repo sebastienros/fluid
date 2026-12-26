@@ -38,16 +38,16 @@
     <line class="grid" x1="62" y1="84" x2="500" y2="84"/><text class="tick" x="52" y="88" text-anchor="end">100</text>
     <line class="axis" x1="62" y1="84" x2="62" y2="342"/><line class="axis" x1="62" y1="342" x2="500" y2="342"/>
 
-    <rect class="competitor" x="88" y="329.6" width="56.6" height="12.4" rx="1" fill="#7f7f7f"/>
-    <text class="value" x="116.3" y="323">4.805</text>
-    <rect x="170.6" y="303.6" width="56.6" height="38.4" rx="1" fill="#1f77b4" stroke="#0b4f79" stroke-width="2.5"/>
-    <text class="fluid-value" x="198.9" y="297">14.895</text>
-    <rect x="253.2" y="316.2" width="56.6" height="25.8" rx="1" fill="#17becf" stroke="#0b4f79" stroke-width="2.5"/>
-    <text class="fluid-value" x="281.5" y="309">9.994</text>
-    <rect class="competitor" x="335.8" y="312.9" width="56.6" height="29.1" rx="1" fill="#9467bd"/>
-    <text class="value" x="364.1" y="306">11.272</text>
-    <rect class="competitor" x="418.4" y="301" width="56.6" height="41" rx="1" fill="#8c564b"/>
-    <text class="value" x="446.7" y="294">15.890</text>
+    <rect class="competitor" x="88" y="329.9" width="56.6" height="12.1" rx="1" fill="#7f7f7f"/>
+    <text class="value" x="116.3" y="323">4.686</text>
+    <rect x="170.6" y="304.6" width="56.6" height="37.4" rx="1" fill="#1f77b4" stroke="#0b4f79" stroke-width="2.5"/>
+    <text class="fluid-value" x="198.9" y="298">14.514</text>
+    <rect x="253.2" y="318.1" width="56.6" height="23.9" rx="1" fill="#17becf" stroke="#0b4f79" stroke-width="2.5"/>
+    <text class="fluid-value" x="281.5" y="311">9.267</text>
+    <rect class="competitor" x="335.8" y="313.4" width="56.6" height="28.6" rx="1" fill="#9467bd"/>
+    <text class="value" x="364.1" y="306">11.069</text>
+    <rect class="competitor" x="418.4" y="313.2" width="56.6" height="28.8" rx="1" fill="#8c564b"/>
+    <text class="value" x="446.7" y="306">11.150</text>
     <text class="axis-title" x="281" y="381" text-anchor="middle">Duration (Microseconds)</text>
   </g>
 
@@ -62,10 +62,10 @@
 
     <rect class="competitor" x="614" y="229.3" width="56.6" height="112.7" rx="1" fill="#7f7f7f"/>
     <text class="value" x="642.3" y="222">43.67</text>
-    <rect x="696.6" y="248.4" width="56.6" height="93.6" rx="1" fill="#1f77b4" stroke="#0b4f79" stroke-width="2.5"/>
-    <text class="fluid-value" x="724.9" y="241">36.28</text>
-    <rect x="779.2" y="248.6" width="56.6" height="93.4" rx="1" fill="#17becf" stroke="#0b4f79" stroke-width="2.5"/>
-    <text class="fluid-value" x="807.5" y="242">36.22</text>
+    <rect x="696.6" y="248.3" width="56.6" height="93.7" rx="1" fill="#1f77b4" stroke="#0b4f79" stroke-width="2.5"/>
+    <text class="fluid-value" x="724.9" y="241">36.31</text>
+    <rect x="779.2" y="248.5" width="56.6" height="93.5" rx="1" fill="#17becf" stroke="#0b4f79" stroke-width="2.5"/>
+    <text class="fluid-value" x="807.5" y="241">36.24</text>
     <rect class="competitor" x="861.8" y="200.6" width="56.6" height="141.4" rx="1" fill="#9467bd"/>
     <text class="value" x="890.1" y="194">54.80</text>
     <rect class="competitor" x="944.4" y="128.5" width="56.6" height="213.5" rx="1" fill="#8c564b"/>
