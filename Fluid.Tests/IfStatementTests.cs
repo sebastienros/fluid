@@ -252,6 +252,39 @@ public class IfStatementTests
 
         Assert.Equal("value", context.GetValue("x").ToStringValue(context));
     }
+
+    [Theory]
+    [InlineData("break", "1")]
+    [InlineData("continue", "123")]
+    public async Task AsyncConditionFlowsTheCompletionOfElse(string tag, string expected)
+    {
+        var template = new FluidParser().Parse($"{{% for i in (1..3) %}}{{{{ i }}}}{{% if m.no %}}{{% else %}}{{% {tag} %}}{{% endif %}}x{{% endfor %}}");
+
+        var options = new TemplateOptionsBuilder()
+            .ConfigureMemberAccess(strategy => strategy.Register<object, bool>("no", async (obj, name) => { await Task.Delay(1); return false; }))
+            .Build();
+
+        Assert.Equal(expected, await template.RenderAsync(new TemplateContext(options).SetValue("m", new object())));
+    }
+
+    // The branch itself is asynchronous: it is suspended before it reaches the break or continue.
+    [Theory]
+    [InlineData("{% if false %}{% else %}{{ m.no }}{% break %}{% endif %}", "1false")]
+    [InlineData("{% if false %}{% else %}{{ m.no }}{% continue %}{% endif %}", "1false2false")]
+    [InlineData("{% unless true %}{% else %}{{ m.no }}{% break %}{% endunless %}", "1false")]
+    [InlineData("{% unless true %}{% else %}{{ m.no }}{% continue %}{% endunless %}", "1false2false")]
+    [InlineData("{% for j in empty %}{% else %}{{ m.no }}{% break %}{% endfor %}", "1false")]
+    [InlineData("{% for j in empty %}{% else %}{{ m.no }}{% continue %}{% endfor %}", "1false2false")]
+    public async Task AsyncElseFlowsItsCompletion(string block, string expected)
+    {
+        var template = new FluidParser().Parse($"{{% for i in (1..2) %}}{{{{ i }}}}{block}x{{% endfor %}}");
+
+        var options = new TemplateOptionsBuilder()
+            .ConfigureMemberAccess(strategy => strategy.Register<object, bool>("no", async (obj, name) => { await Task.Delay(1); return false; }))
+            .Build();
+
+        Assert.Equal(expected, await template.RenderAsync(new TemplateContext(options).SetValue("m", new object())));
+    }
 }
 
 sealed class AwaitedExpression : Expression

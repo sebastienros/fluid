@@ -202,10 +202,8 @@ public sealed class IfStatement : TagStatement, ISourceable
         }
         else
         {
-            await AwaitedElseBranch(null, BooleanValue.False, new ValueTask<Completion>(), output, encoder, context, startIndex: 0);
+            return await AwaitedElseBranch(null, BooleanValue.False, new ValueTask<Completion>(), output, encoder, context, startIndex: 0);
         }
-
-        return Completion.Normal;
     }
 
     private async ValueTask<Completion> AwaitedElseBranch(
