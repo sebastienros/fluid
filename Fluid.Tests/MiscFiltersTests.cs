@@ -1056,6 +1056,11 @@ public class MiscFiltersTests
     [InlineData("100% M & Ms!!!", "100-m-ms")]
     [InlineData("!!!100% M & Ms", "100-m-ms")]
     [InlineData("!HelloWorld", "hello-world")]
+    [InlineData("hello world", "hello-world")]
+    [InlineData("  my-first-post  ", "my-first-post")]
+    [InlineData("red t-shirt", "red-t-shirt")]
+    [InlineData("product 2 pack", "product-2-pack")]
+    [InlineData("men's shoes", "mens-shoes")]
     public async Task Handleize(string text, string expected)
     {
         var input = StringValue.Create(text);

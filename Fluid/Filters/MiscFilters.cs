@@ -68,6 +68,12 @@ public static class MiscFilters
 
             if (!char.IsLetterOrDigit(currentChar))
             {
+                // Spaces and punctuation separate words, apostrophes do not ("men's" is "mens").
+                if (currentChar is not ('\'' or '\u2019') && result.Length != 0 && result[^1] != KebabCaseSeparator)
+                {
+                    result.Append(KebabCaseSeparator);
+                }
+
                 continue;
             }
 
@@ -114,6 +120,11 @@ public static class MiscFilters
         static bool IsCapitalLetter(char c)
         {
             return (uint)(c - 'A') <= (uint)('Z' - 'A');
+        }
+
+        if (result.Length != 0 && result[^1] == KebabCaseSeparator)
+        {
+            result.Length--;
         }
 
         return StringValue.Create(result.ToString().ToLowerInvariant());
