@@ -200,12 +200,29 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         Visit(forStatement.Offset);
 
         _loops.Add(forStatement);
+        AnalyzeLoopVariable(forStatement.Identifier);
         VisitStatements(forStatement.Statements);
         _loops.RemoveAt(_loops.Count - 1);
 
         Visit(forStatement.Else);
 
         return forStatement;
+    }
+
+    protected internal override Statement VisitTableRowStatement(TableRowStatement tableRowStatement)
+    {
+        AnalyzeLoopVariable(tableRowStatement.Identifier);
+        return base.VisitTableRowStatement(tableRowStatement);
+    }
+
+    private void AnalyzeLoopVariable(string identifier)
+    {
+        // An item named forloop or parentloop hides the variable of the loops around it: a loop inside this one has no
+        // parent, and its parentloop is then the one of an outer loop.
+        if (IsName(identifier, "forloop") || IsName(identifier, "parentloop"))
+        {
+            UseAllEnclosingLoops();
+        }
     }
 
     protected internal override Statement VisitIncludeStatement(IncludeStatement includeStatement)

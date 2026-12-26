@@ -95,6 +95,9 @@ public class ForLoopUsageInterpreterTests
     [InlineData("{% for o in single %}{{ o.state }}[{% for i in probes %}{{ i.state }}{{ forloop.parentloop.index }}{% endfor %}]{% endfor %}", "has[has1has1]")]
     // Sibling loops are decided independently.
     [InlineData("{% for p in single %}{{ p.state }}{{ forloop.index }}{% endfor %}|{% for p in single %}{{ p.state }}{% endfor %}", "has1|none")]
+    // An item named forloop hides the loop: parentloop is then the parent of that loop.
+    [InlineData("{% for p in probes %}{% for forloop in single %}{% for i in (1..2) %}{{ parentloop.index }}{% endfor %}{% endfor %}{% endfor %}", "1122")]
+    [InlineData("{% for p in probes %}{% for q in single %}{% tablerow forloop in single %}{% for i in (1..2) %}{{ parentloop.index }}{% endfor %}{% endtablerow %}{% endfor %}{% endfor %}", "<tr class=\"row1\">\n<td class=\"col1\">11</td></tr>\n<tr class=\"row1\">\n<td class=\"col1\">22</td></tr>\n")]
     // Self accesses.
     [InlineData("{% for p in probes %}{{ p.state }}{{ self.forloop.index }}{% endfor %}", "has1has2")]
     [InlineData("{% for p in probes %}{{ p.state }}{{ self.self.forloop.index }}{% endfor %}", "has1has2")]
