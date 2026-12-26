@@ -891,6 +891,98 @@ shape: ''";
         Assert.Equal("123", _parser.Parse("{% include 'loop3' %}").Render(context));
     }
 
+    [Theory]
+    [InlineData("{% include 'loop3' %}")]
+    [InlineData("{% include 'loop3.liquid' %}")]
+    [InlineData("{% include 'snippets/loop3' %}")]
+    [InlineData("{% include 'loop3.html' %}")]
+    public void IncludeTag_Variable_Named_Like_The_Partial_Is_Not_Undefined_In_The_Model(string source)
+    {
+        // Nor when the model doesn't have it.
+        var fileProvider = new MockFileProvider()
+            .Add("loop3.liquid", "{% for z in (1..3) %}{{ z }}{% endfor %}")
+            .Add("snippets/loop3.liquid", "{% for z in (1..3) %}{{ z }}{% endfor %}")
+            .Add("loop3.html", "{% for z in (1..3) %}{{ z }}{% endfor %}");
+        var strict = new TemplateOptionsBuilder().WithFileProvider(fileProvider).WithStrictVariables().Build();
+
+        Assert.Equal("123", _parser.Parse(source).Render(new TemplateContext(new { Title = "Home" }, strict)));
+
+        var undefined = new List<string>();
+        var options = new TemplateOptionsBuilder().WithFileProvider(fileProvider).Build();
+        var context = new TemplateContext(new { Title = "Home" }, options)
+        {
+            Undefined = (name, type) =>
+            {
+                undefined.Add(name);
+                return new ValueTask<FluidValue>(NilValue.Instance);
+            }
+        };
+
+        Assert.Equal("123", _parser.Parse(source).Render(context));
+        Assert.Empty(undefined);
+    }
+
+    public static TheoryData<string> ModelsWithoutTheMember() => ["object", "dictionary", "enumerable", "custom", "overriding"];
+
+    [Theory]
+    [MemberData(nameof(ModelsWithoutTheMember))]
+    public void IncludeTag_Variable_Named_Like_The_Partial_Is_Not_Undefined_In_Any_Model(string kind)
+    {
+        object model = kind switch
+        {
+            "object" => new { Title = "Home" },
+            "dictionary" => new Dictionary<string, object> { ["title"] = "Home" },
+            "enumerable" => Enumerable.Range(1, 2).Select(x => x),
+            "custom" => new CustomModelValue(new { Title = "Home" }),
+            "overriding" => new OverridingModelValue(new { Title = "Home" }),
+            _ => throw new ArgumentException(kind)
+        };
+
+        var fileProvider = new MockFileProvider().Add("loop3.liquid", "{% for z in (1..3) %}{{ z }}{% endfor %}");
+        var options = new TemplateOptionsBuilder().WithFileProvider(fileProvider).WithStrictVariables().Build();
+
+        Assert.Equal("123", _parser.Parse("{% include 'loop3' %}").Render(new TemplateContext(model, options)));
+    }
+
+    [Fact]
+    public void IncludeTag_Members_Missing_In_The_Partial_Are_Still_Undefined()
+    {
+        var fileProvider = new MockFileProvider().Add("missing.liquid", "{{ nope }}");
+        var options = new TemplateOptionsBuilder().WithFileProvider(fileProvider).WithStrictVariables().Build();
+        var context = new TemplateContext(new { Title = "Home" }, options);
+
+        var exception = Assert.Throws<FluidException>(() => _parser.Parse("{% include 'missing' %}").Render(context));
+
+        Assert.Equal("Undefined variable 'nope'", exception.Message);
+    }
+
+    private sealed class CustomModelValue : ObjectValueBase
+    {
+        public CustomModelValue(object value) : base(value)
+        {
+        }
+    }
+
+    private sealed class OverridingModelValue : ObjectValueBase
+    {
+        public OverridingModelValue(object value) : base(value)
+        {
+        }
+
+        public override ValueTask<FluidValue> GetValueAsync(string name, TemplateContext context)
+            => name == "computed" ? StringValue.Create("computed") : base.GetValueAsync(name, context);
+    }
+
+    [Fact]
+    public void IncludeTag_Reads_The_Variable_Named_Like_The_Partial_From_The_Model_With_StrictVariables()
+    {
+        var fileProvider = new MockFileProvider().Add("pn2.liquid", "[{{ pn2 }}]");
+        var options = new TemplateOptionsBuilder().WithFileProvider(fileProvider).WithStrictVariables().Build();
+        var context = new TemplateContext(new { Pn2 = new[] { 1, 2 } }, options);
+
+        Assert.Equal("[1][2]", _parser.Parse("{% include 'pn2' %}").Render(context));
+    }
+
     [Fact]
     public void IncludeTag_Reads_The_Variable_Named_Like_The_Partial_From_The_Model()
     {

@@ -339,6 +339,14 @@ public class TemplateContext
     public TemplateOptions.UndefinedDelegate Undefined { get; set; }
 
     /// <summary>
+    /// Gets or sets whether a member the model doesn't have is nil instead of undefined, which neither throws with
+    /// <see cref="TemplateOptions.StrictVariables"/> nor calls <see cref="Undefined"/>. It is on the context, and not an
+    /// argument of the lookup, so that it reaches the <see cref="ObjectValueBase"/> classes that override
+    /// <see cref="FluidValue.GetValueAsync"/>.
+    /// </summary>
+    internal bool IgnoresUndefinedMembers { get; set; }
+
+    /// <summary>
     /// Enters a scope with the specified lookup and assignment behavior.
     /// </summary>
     public ScopeLease EnterScope(ScopeBehavior behavior = ScopeBehavior.Local)
