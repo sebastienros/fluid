@@ -423,6 +423,14 @@ public class FluidViewRenderer : IFluidViewRenderer
 
             return parserTagStatement;
         }
+
+        protected override Statement VisitTemplateStatement(TemplateStatement templateStatement)
+        {
+            // Like a template that can't be inspected.
+            _found = true;
+
+            return templateStatement;
+        }
     }
 
     private async ValueTask<IFluidTemplate> ParseTemplateSourceAsync(

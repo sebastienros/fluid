@@ -218,6 +218,10 @@ A `break` or `continue` outside of a loop ends the file it is in. In a `_ViewSta
 
 > **Breaking change:** a `break` or `continue` outside of a loop used to be ignored in views, layouts, partials and `_ViewStart.liquid` files, and what follows it was rendered.
 
+A `_ViewStart.liquid` file can be replaced by a compiled template, or any other `IFluidTemplate`, with the [`TemplateParsed` callback](extensibility.md#visiting-templates-parsed-during-rendering).
+
+> **Breaking change:** such a template used to be skipped without an error in place of a `_ViewStart.liquid` file. It is now rendered before the view.
+
 ### Custom views locations
 
 It is possible to add custom file locations containing views by adding them to `FluidMvcViewOptions.ViewsLocationFormats`.

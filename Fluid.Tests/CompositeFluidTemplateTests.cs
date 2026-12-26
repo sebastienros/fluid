@@ -1,4 +1,6 @@
+using System;
 using System.Linq;
+using System.Text.Encodings.Web;
 using System.Threading.Tasks;
 using Fluid.Ast;
 using Fluid.Parser;
@@ -146,5 +148,162 @@ public class CompositeFluidTemplateTests
         var composite = new CompositeFluidTemplate(new CompositeFluidTemplate(first), second);
 
         Assert.Equal(first.Statements.Concat(second.Statements), composite.Statements);
+    }
+
+    // A template that only implements IFluidTemplate, like a compiled one.
+    private sealed class CustomTemplate(Func<IFluidOutput, TextEncoder, TemplateContext, ValueTask> render) : IFluidTemplate
+    {
+        public ValueTask RenderAsync(IFluidOutput output, TextEncoder encoder, TemplateContext context) => render(output, encoder, context);
+    }
+
+    private static CustomTemplate Custom(bool suspends) => new(async (output, encoder, context) =>
+    {
+        if (suspends)
+        {
+            await Task.Yield();
+        }
+
+        output.Write("[custom]");
+    });
+
+    // The rendering of a template, without its statements.
+    private static CustomTemplate Hide(IFluidTemplate template) => new(template.RenderAsync);
+
+    // Parses the sources, except for CUSTOM which is a custom template.
+    private static CompositeFluidTemplate ComposeWithCustom(bool suspends, params string[] sources)
+    {
+        return new CompositeFluidTemplate(sources.Select(source => source == "CUSTOM" ? Custom(suspends) : Parser.Parse(source)).ToArray());
+    }
+
+    [Theory]
+    [InlineData("CUSTOM", "a", "b", "[custom]ab")]
+    [InlineData("a", "CUSTOM", "b", "a[custom]b")]
+    [InlineData("a", "b", "CUSTOM", "ab[custom]")]
+    [InlineData("CUSTOM", "CUSTOM", "CUSTOM", "[custom][custom][custom]")]
+    [InlineData("", "CUSTOM", "", "[custom]")]
+    // It runs after a statement that suspends.
+    [InlineData("a{% suspend %}b", "CUSTOM", "c", "ab[custom]c")]
+    [InlineData("a", "CUSTOM", "{% suspend %}b", "a[custom]b")]
+    // The interrupts of the other templates don't skip it.
+    [InlineData("a{% break %}b", "CUSTOM", "c{% break %}d", "a[custom]c")]
+    [InlineData("a{% suspend_break %}b", "CUSTOM", "c", "a[custom]c")]
+    [InlineData("a", "CUSTOM", "{% break %}b", "a[custom]")]
+    public async Task TemplateWithoutStatementsShouldRenderInOrder(string first, string second, string third, string expected)
+    {
+        foreach (var suspends in new[] { false, true })
+        {
+            var composite = ComposeWithCustom(suspends, first, second, third);
+
+            Assert.Equal(expected, await composite.RenderAsync(new TemplateContext()));
+            Assert.Equal("1" + expected + "2", await new CompositeFluidTemplate(Parser.Parse("1"), composite, Parser.Parse("2")).RenderAsync(new TemplateContext()));
+        }
+    }
+
+    [Fact]
+    public void TemplateWithoutStatementsShouldBeASingleStatement()
+    {
+        var custom = Custom(suspends: false);
+        var parsed = (FluidTemplate)Parser.Parse("a{{ b }}");
+
+        var composite = new CompositeFluidTemplate(custom, parsed);
+
+        var statement = Assert.IsType<TemplateStatement>(composite.Statements[0]);
+        Assert.Same(custom, statement.Template);
+        Assert.Equal(parsed.Statements, composite.Statements.Skip(1));
+    }
+
+    [Fact]
+    public void NullTemplateShouldThrow()
+    {
+        Assert.Throws<ArgumentNullException>(() => new CompositeFluidTemplate(Parser.Parse("a"), null));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{% suspend %}")]
+    public async Task TemplateWithoutStatementsShouldShareTheScope(string prefix)
+    {
+        var composite = new CompositeFluidTemplate(
+            Parser.Parse("{% assign x = 1 %}"),
+            Hide(Parser.Parse(prefix + "{{ x }}{% assign y = 2 %}")),
+            Parser.Parse("{{ y }}"));
+
+        Assert.Equal("12", await composite.RenderAsync(new TemplateContext()));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{% suspend %}")]
+    public async Task PendingInterruptsOfATemplateWithoutStatementsShouldNotApplyToTheNextTemplate(string prefix)
+    {
+        // An include over an array stacks an interrupt per item that reaches one, and only the last is its completion.
+        var fileProvider = new MockFileProvider();
+        fileProvider.Add("partial.liquid", "x{% break %}");
+
+        var options = new TemplateOptionsBuilder().WithFileProvider(fileProvider).Build();
+        var composite = new CompositeFluidTemplate(
+            Hide(Parser.Parse(prefix + "{% assign items = 'a,b,c' | split: ',' %}{% include 'partial' for items %}skipped")),
+            Parser.Parse("|{% for i in (1..3) %}[{{ i }}]{% endfor %}"));
+
+        Assert.Equal("xxx|[1][2][3]", await composite.RenderAsync(new TemplateContext(options)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TemplateWithoutStatementsShouldRenderOnceRewritten(bool suspends)
+    {
+        var composite = ComposeWithCustom(suspends, "{{ 2 }}{% break %}a", "CUSTOM", "{{ 2 }}");
+
+        var rewritten = new ReplaceTwosVisitor(NumberValue.Create(4)).VisitTemplate(composite);
+
+        Assert.NotSame(composite, rewritten);
+        Assert.Equal("4[custom]4", await rewritten.RenderAsync(new TemplateContext()));
+        Assert.Equal("2[custom]2", await composite.RenderAsync(new TemplateContext()));
+    }
+
+    [Fact]
+    public void RewriterShouldReturnTheSameCompositeWithATemplateWithoutStatements()
+    {
+        var composite = ComposeWithCustom(suspends: false, "a", "CUSTOM");
+
+        Assert.Same(composite, new ReplaceTwosVisitor(NumberValue.Create(4)).VisitTemplate(composite));
+    }
+
+    [Theory]
+    [InlineData("{% include 'partial' %}", "a[custom]b")]
+    [InlineData("{% render 'partial' %}", "a[custom]b")]
+    [InlineData("{% for i in (1..2) %}{% include 'partial' %}{% endfor %}", "a[custom]ba[custom]b")]
+    public async Task TemplateWithoutStatementsShouldRenderInAPartial(string source, string expected)
+    {
+        foreach (var suspends in new[] { false, true })
+        {
+            var options = CreatePartialOptions(ComposeWithCustom(suspends, "a", "CUSTOM", "b"));
+
+            Assert.Equal(expected, await Parser.Parse(source).RenderAsync(new TemplateContext(options)));
+        }
+    }
+
+    [Theory]
+    [InlineData("{% render 'partial' for items %}")]
+    [InlineData("{% for i in items %}{% include 'partial' %}{% endfor %}")]
+    public async Task TemplateWithoutStatementsShouldReadTheForLoopOfItsCaller(string source)
+    {
+        // Nothing in the statements of the composite tells that the variable is used.
+        var options = CreatePartialOptions(new CompositeFluidTemplate(
+            Hide(Parser.Parse("{{ forloop.index }}/{{ forloop.length }}")),
+            Parser.Parse(" ")));
+
+        var context = new TemplateContext(options).SetValue("items", new[] { "a", "b" });
+
+        Assert.Equal("1/2 2/2 ", await Parser.Parse(source).RenderAsync(context));
+    }
+
+    private static TemplateOptions CreatePartialOptions(IFluidTemplate partial)
+    {
+        return new TemplateOptionsBuilder()
+            .WithFileProvider(new MockFileProvider().Add("partial.liquid", ""))
+            .WithTemplateParsed((_, _) => partial)
+            .Build();
     }
 }

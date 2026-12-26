@@ -293,6 +293,34 @@ public class SourceGenerationTests
         Assert.Contains(nameof(CustomStatement), ex.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("a{% assign x = 1 %}", "a[1]")]
+    // Like in the interpreter, a break only ends the template it is in.
+    [InlineData("a{% break %}b", "a[]")]
+    public async Task CompiledTemplate_RendersInCompositeTemplate(string liquid, string expected)
+    {
+        var compiled = CompileTemplate(liquid, new MockFileProvider());
+        var composite = new CompositeFluidTemplate(compiled, new FluidParser().Parse("[{{ x }}]"));
+
+        Assert.Equal(expected, await composite.RenderAsync(new TemplateContext()));
+    }
+
+    [Fact]
+    public void Compile_Fails_WhenCompositeContainsCompiledTemplate()
+    {
+        // The compiled template can't be compiled again, and its output would be lost.
+        var compiled = CompileTemplate("a", new MockFileProvider());
+        var composite = new CompositeFluidTemplate(compiled, new FluidParser().Parse("b"));
+
+        var ex = Assert.Throws<SourceGenerationException>(() => composite.Compile(new SourceGenerationOptions
+        {
+            Namespace = "Fluid.Tests.Generated",
+            ClassName = "Incompatible"
+        }));
+
+        Assert.Contains(nameof(TemplateStatement), ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Render_Compiles_Subtemplate_FromFileProvider()
     {

@@ -348,6 +348,8 @@ The `TemplateParsed` callback is invoked after a template is parsed but before i
 - The callback applies to all templates including partials, includes, and ViewStarts
 - Each template is processed only once (when first parsed, not when retrieved from cache)
 
+The callback can also return another `IFluidTemplate`, such as a [compiled template](template-generator.md) or a class that wraps the original one. `VisitTemplate` can't visit such a template and throws a `NotSupportedException`. When it is a `_ViewStart.liquid` file, the view that it is composed with can still be visited: `VisitTemplateStatement(TemplateStatement)` is called for the file, and its `Template` property is the custom template.
+
 ### Custom parser statements
 
 The [custom statements and expressions](#custom-parsers) can also be visited by using one of these methods:
