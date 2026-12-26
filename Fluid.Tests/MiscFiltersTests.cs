@@ -1061,6 +1061,18 @@ public class MiscFiltersTests
     [InlineData("red t-shirt", "red-t-shirt")]
     [InlineData("product 2 pack", "product-2-pack")]
     [InlineData("men's shoes", "mens-shoes")]
+    [InlineData("men\u2019s shoes", "mens-shoes")]
+    [InlineData("HELLO WORLD", "hello-world")]
+    [InlineData("T-SHIRT XL", "t-shirt-xl")]
+    [InlineData("ROCK'N'ROLL", "rocknroll")]
+    [InlineData("ALLCAPS!", "allcaps")]
+    [InlineData("CAF\u00C9 CR\u00C8ME", "caf\u00E9-cr\u00E8me")]
+    [InlineData("shirt (red) [new]", "shirt-red-new")]
+    [InlineData("item[0]", "item0")]
+    [InlineData("24\"TV", "24tv")]
+    [InlineData("cafe\u0301s", "cafes")]
+    [InlineData(" - ", "")]
+    [InlineData("", "")]
     public async Task Handleize(string text, string expected)
     {
         var input = StringValue.Create(text);

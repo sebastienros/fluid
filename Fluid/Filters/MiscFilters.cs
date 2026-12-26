@@ -49,7 +49,7 @@ public static class MiscFilters
     }
 
     /// <summary>
-    /// Converts from pascal/camel case to lower kebab-case.
+    /// Converts a text, or a pascal/camel case identifier, to lower kebab-case.
     /// </summary>
     public static ValueTask<FluidValue> Handleize(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
@@ -68,8 +68,8 @@ public static class MiscFilters
 
             if (!char.IsLetterOrDigit(currentChar))
             {
-                // Spaces and punctuation separate words, apostrophes do not ("men's" is "mens").
-                if (currentChar is not ('\'' or '\u2019') && result.Length != 0 && result[^1] != KebabCaseSeparator)
+                // Spaces and punctuation separate words
+                if (!IsRemoved(currentChar) && result.Length != 0 && result[^1] != KebabCaseSeparator)
                 {
                     result.Append(KebabCaseSeparator);
                 }
@@ -84,15 +84,15 @@ public static class MiscFilters
                 continue;
             }
 
-            if (IsCapitalLetter(lookAheadChar))
+            if (char.IsUpper(lookAheadChar))
             {
-                if (IsCapitalLetter(currentChar))
+                if (char.IsUpper(currentChar))
                 {
                     result.Append(currentChar);
                 }
                 else
                 {
-                    if (IsCapitalLetter(lookAheadChar) && char.IsDigit(currentChar))
+                    if (char.IsUpper(lookAheadChar) && char.IsDigit(currentChar))
                     {
                         result.Append(currentChar);
                     }
@@ -105,9 +105,10 @@ public static class MiscFilters
             }
             else
             {
-                if (IsCapitalLetter(currentChar))
+                if (char.IsUpper(currentChar))
                 {
-                    if (result.Length != 0 && result[^1] != KebabCaseSeparator && !char.IsDigit(lookAheadChar))
+                    // A capital letter starts a word when a lowercase one follows, otherwise it is part of an uppercase word
+                    if (result.Length != 0 && result[^1] != KebabCaseSeparator && char.IsLower(lookAheadChar))
                     {
                         result.Append(KebabCaseSeparator);
                     }
@@ -117,9 +118,12 @@ public static class MiscFilters
             }
         }
 
-        static bool IsCapitalLetter(char c)
+        // Like in Shopify's handles, quotes, parentheses and brackets are removed without separating words ("men's"
+        // is "mens"). So are typographic apostrophes, and combining marks, which belong to the letter they follow.
+        static bool IsRemoved(char c)
         {
-            return (uint)(c - 'A') <= (uint)('Z' - 'A');
+            return c is '\'' or '\u2019' or '"' or '(' or ')' or '[' or ']'
+                || char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
         }
 
         if (result.Length != 0 && result[^1] == KebabCaseSeparator)
