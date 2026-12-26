@@ -112,6 +112,69 @@ public class ViewEngineTests
         Assert.Equal("ViewStart2ViewStart1Hello World", sw.ToString());
     }
 
+    [Theory]
+    [InlineData("break")]
+    [InlineData("continue")]
+    public async Task InterruptInViewStartShouldNotSkipTheView(string tag)
+    {
+        _mockFileProvider.Add("Views/Home/Index.liquid", "[View]");
+        _mockFileProvider.Add("Views/Home/_ViewStart.liquid", "[ViewStart1]{% " + tag + " %}skipped");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "[ViewStart2]{% if true %}{% " + tag + " %}{% endif %}skipped");
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Home/Index.liquid", new TemplateContext());
+
+        Assert.Equal("[ViewStart2][ViewStart1][View]", sw.ToString());
+    }
+
+    [Fact]
+    public async Task InterruptInViewStartShouldNotSkipTheViewWhenTemplatesAreRewritten()
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "{{ 1 | plus: 2 }}");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "[ViewStart]{% break %}skipped");
+
+        // Use a visitor to replace 2 with 4
+        _options.TemplateOptionsBuilder.WithTemplateParsed((path, template) =>
+        {
+            var visitor = new Visitors.ReplaceTwosVisitor(Values.NumberValue.Create(4));
+            return visitor.VisitTemplate(template);
+        });
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("[ViewStart]5", sw.ToString());
+    }
+
+    [Theory]
+    [InlineData("break")]
+    [InlineData("continue")]
+    public async Task InterruptInViewShouldEndTheViewAndKeepItsLayout(string tag)
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "[View]{% " + tag + " %}skipped");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "{% layout '_Layout' %}{% " + tag + " %}skipped");
+        _mockFileProvider.Add("Views/_Layout.liquid", "[Layout]{% renderbody %}[Footer]{% " + tag + " %}skipped");
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("[Layout][View][Footer]", sw.ToString());
+    }
+
+    [Theory]
+    [InlineData("break")]
+    [InlineData("continue")]
+    public async Task InterruptInPartialShouldOnlyEndThePartial(string tag)
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "{% for i in (1..2) %}{{ i }}{% partial 'Item' %}|{% endfor %}");
+        _mockFileProvider.Add("Partials/Item.liquid", "[Partial]{% " + tag + " %}skipped");
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("1[Partial]|2[Partial]|", sw.ToString());
+    }
+
     [Fact]
     public async Task ShouldIncludePartialsUsingSpecifiFileProvider()
     {
