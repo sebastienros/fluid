@@ -1,4 +1,5 @@
 using Fluid.Ast;
+using Fluid.SourceGeneration;
 using Fluid.Utils;
 using System.Text.Encodings.Web;
 
@@ -10,17 +11,21 @@ public sealed class CompositeFluidTemplate : IFluidTemplate, IStatementList
     {
         Templates = new List<IFluidTemplate>(templates);
         Statements = CollectStatements(templates);
+        UsesOuterForLoop = ForLoopUsageAnalysis.AnalyzeForInterpreter(Statements);
     }
 
     public CompositeFluidTemplate(IReadOnlyList<IFluidTemplate> templates)
     {
         Templates = new List<IFluidTemplate>(templates);
         Statements = CollectStatements(templates);
+        UsesOuterForLoop = ForLoopUsageAnalysis.AnalyzeForInterpreter(Statements);
     }
 
     public IReadOnlyList<IFluidTemplate> Templates { get; }
 
     public IReadOnlyList<Statement> Statements { get; }
+
+    internal bool UsesOuterForLoop { get; }
 
     public ValueTask RenderAsync(IFluidOutput output, TextEncoder encoder, TemplateContext context)
     {

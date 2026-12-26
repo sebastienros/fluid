@@ -1,5 +1,6 @@
 using Fluid.Parser;
 using Parlot;
+using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using Fluid.SourceGeneration;
 
@@ -159,23 +160,29 @@ public sealed class TextSpanStatement : Statement, ISynchronousSourceable
 
     protected internal override Statement Accept(AstVisitor visitor) => visitor.VisitTextSpanStatement(this);
 
-    public override ValueTask<Completion> WriteToAsync(IFluidOutput output, TextEncoder encoder, TemplateContext context)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void WriteText(IFluidOutput output, TemplateContext context)
     {
         if (!_isBufferPrepared)
         {
             PrepareBuffer(context.Options);
         }
 
-        if (_preparedBuffer == "")
+        var buffer = _preparedBuffer;
+        if (buffer.Length == 0)
         {
-            return Statement.NormalCompletion;
+            return;
         }
 
         context.IncrementSteps();
 
         // The Text fragments are not encoded, but kept as-is
+        output.Write(buffer);
+    }
 
-        output.Write(_preparedBuffer);
+    public override ValueTask<Completion> WriteToAsync(IFluidOutput output, TextEncoder encoder, TemplateContext context)
+    {
+        WriteText(output, context);
 
         return Statement.NormalCompletion;
     }
