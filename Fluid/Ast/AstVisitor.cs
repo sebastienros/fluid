@@ -191,9 +191,10 @@ public class AstVisitor
 
     protected internal virtual Statement VisitCaptureStatement(CaptureStatement captureStatement)
     {
-        foreach (var statement in captureStatement.Statements)
+        var statements = captureStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
 
         return captureStatement;
@@ -204,24 +205,29 @@ public class AstVisitor
 
         Visit(caseStatement.Expression);
 
-        foreach (var block in caseStatement.Blocks)
+        var blocks = caseStatement.Blocks;
+        for (var i = 0; i < blocks.Count; i++)
         {
+            var block = blocks[i];
             if (block is WhenBlock whenBlock)
             {
-                foreach (var option in whenBlock.Options)
+                var options = whenBlock.Options;
+                for (var j = 0; j < options.Count; j++)
                 {
-                    Visit(option);
+                    Visit(options[j]);
                 }
-                foreach (var statement in whenBlock.Statements)
+                var statements = whenBlock.Statements;
+                for (var j = 0; j < statements.Count; j++)
                 {
-                    Visit(statement);
+                    Visit(statements[j]);
                 }
             }
             else if (block is ElseBlock elseBlock)
             {
-                foreach (var statement in elseBlock.Statements)
+                var statements = elseBlock.Statements;
+                for (var j = 0; j < statements.Count; j++)
                 {
-                    Visit(statement);
+                    Visit(statements[j]);
                 }
             }
         }
@@ -243,9 +249,10 @@ public class AstVisitor
     {
         Visit(cycleStatement.Group);
 
-        foreach (var value in cycleStatement.Values)
+        var values = cycleStatement.Values;
+        for (var i = 0; i < values.Count; i++)
         {
-            Visit(value);
+            Visit(values[i]);
         }
 
         return cycleStatement;
@@ -260,9 +267,10 @@ public class AstVisitor
     {
         Visit(elseIfStatement.Condition);
 
-        foreach (var statement in elseIfStatement.Statements)
+        var statements = elseIfStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
 
         return elseIfStatement;
@@ -270,9 +278,10 @@ public class AstVisitor
 
     protected internal virtual Statement VisitElseStatement(ElseStatement elseStatement)
     {
-        foreach (var statement in elseStatement.Statements)
+        var statements = elseStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
 
         return elseStatement;
@@ -280,9 +289,10 @@ public class AstVisitor
 
     protected internal virtual Statement VisitEmptyBlockStatement(EmptyBlockStatement emptyBlockStatement)
     {
-        foreach (var statement in emptyBlockStatement.Statements)
+        var statements = emptyBlockStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
 
         return emptyBlockStatement;
@@ -297,9 +307,10 @@ public class AstVisitor
     {
         Visit(filterExpression.Input);
 
-        foreach (var parameter in filterExpression.Parameters)
+        var parameters = filterExpression.Parameters;
+        for (var i = 0; i < parameters.Count; i++)
         {
-            Visit(parameter.Expression);
+            Visit(parameters[i].Expression);
         }
 
         return filterExpression;
@@ -311,9 +322,10 @@ public class AstVisitor
         Visit(forStatement.Limit);
         Visit(forStatement.Offset);
 
-        foreach (var statement in forStatement.Statements)
+        var statements = forStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
 
         Visit(forStatement.Else);
@@ -328,9 +340,10 @@ public class AstVisitor
         Visit(tableRowStatement.Offset);
         Visit(tableRowStatement.Cols);
 
-        foreach (var statement in tableRowStatement.Statements)
+        var statements = tableRowStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
 
         return tableRowStatement;
@@ -348,14 +361,16 @@ public class AstVisitor
         Visit(ifStatement.Condition);
         Visit(ifStatement.Else);
 
-        foreach (var statement in ifStatement.Statements)
+        var statements = ifStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
 
-        foreach (var statement in ifStatement.ElseIfs)
+        var elseIfs = ifStatement.ElseIfs;
+        for (var i = 0; i < elseIfs.Count; i++)
         {
-            Visit(statement);
+            Visit(elseIfs[i]);
         }
 
         return ifStatement;
@@ -363,9 +378,10 @@ public class AstVisitor
 
     protected internal virtual Statement VisitIfChangedStatement(IfChangedStatement ifChangedStatement)
     {
-        foreach (var statement in ifChangedStatement.Statements)
+        var statements = ifChangedStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
 
         return ifChangedStatement;
@@ -374,9 +390,10 @@ public class AstVisitor
     protected internal virtual Statement VisitIncludeStatement(IncludeStatement includeStatement)
     {
         Visit(includeStatement.For);
-        foreach (var statement in includeStatement.AssignStatements)
+        var assignStatements = includeStatement.AssignStatements;
+        for (var i = 0; i < assignStatements.Count; i++)
         {
-            Visit(statement);
+            Visit(assignStatements[i]);
         }
 
         Visit(includeStatement.With);
@@ -393,9 +410,10 @@ public class AstVisitor
 
     protected internal virtual Statement VisitLiquidStatement(LiquidStatement liquidStatement)
     {
-        foreach (var statement in liquidStatement.Statements)
+        var statements = liquidStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
 
         return liquidStatement;
@@ -408,15 +426,16 @@ public class AstVisitor
 
     protected internal virtual Statement VisitMacroStatement(MacroStatement macroStatement)
     {
-
-        foreach (var argument in macroStatement.Arguments)
+        var arguments = macroStatement.Arguments;
+        for (var i = 0; i < arguments.Count; i++)
         {
-            Visit(argument.Expression);
+            Visit(arguments[i].Expression);
         }
 
-        foreach (var statement in macroStatement.Statements)
+        var statements = macroStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
 
         return macroStatement;
@@ -434,9 +453,10 @@ public class AstVisitor
 
     protected internal virtual Statement VisitParserBlockStatement<T>(ParserBlockStatement<T> parserBlockStatement)
     {
-        foreach (var statement in parserBlockStatement.Statements)
+        var statements = parserBlockStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
 
         return parserBlockStatement;
@@ -472,9 +492,10 @@ public class AstVisitor
         Visit(renderStatement.With);
         Visit(renderStatement.For);
 
-        foreach (var statement in renderStatement.AssignStatements)
+        var assignStatements = renderStatement.AssignStatements;
+        for (var i = 0; i < assignStatements.Count; i++)
         {
-            Visit(statement);
+            Visit(assignStatements[i]);
         }
 
         return renderStatement;
@@ -489,30 +510,34 @@ public class AstVisitor
     {
         Visit(unlessStatement.Condition);
 
-        foreach (var elseIf in unlessStatement.ElseIfs)
+        var elseIfs = unlessStatement.ElseIfs;
+        for (var i = 0; i < elseIfs.Count; i++)
         {
-            Visit(elseIf);
+            Visit(elseIfs[i]);
         }
 
         Visit(unlessStatement.Else);
 
-        foreach (var statement in unlessStatement.Statements)
+        var statements = unlessStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
         return unlessStatement;
     }
 
     protected internal virtual Statement VisitWhenStatement(WhenStatement whenStatement)
     {
-        foreach (var option in whenStatement.Options)
+        var options = whenStatement.Options;
+        for (var i = 0; i < options.Count; i++)
         {
-            Visit(option);
+            Visit(options[i]);
         }
 
-        foreach (var statement in whenStatement.Statements)
+        var statements = whenStatement.Statements;
+        for (var i = 0; i < statements.Count; i++)
         {
-            Visit(statement);
+            Visit(statements[i]);
         }
         return whenStatement;
     }

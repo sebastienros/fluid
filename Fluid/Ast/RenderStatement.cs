@@ -159,9 +159,22 @@ public sealed class RenderStatement : Statement, ISourceable
         }
         else
         {
-            var forloop = ForLoopValue.Create();
-            forloop.IsRenderLoop = true;
-            var length = forloop.Length = list.Count;
+            var usesForLoop = context.KeepsForLoop || template switch
+            {
+                Fluid.Parser.FluidTemplate fluidTemplate => fluidTemplate.UsesOuterForLoop,
+                Fluid.Parser.CompositeFluidTemplate compositeTemplate => compositeTemplate.UsesOuterForLoop,
+                _ => true
+            };
+
+            var length = list.Count;
+            ForLoopValue forloop = null;
+
+            if (usesForLoop)
+            {
+                forloop = ForLoopValue.Create();
+                forloop.IsRenderLoop = true;
+                forloop.Length = length;
+            }
 
             for (var i = 0; i < length; i++)
             {
@@ -171,16 +184,23 @@ public sealed class RenderStatement : Statement, ISourceable
                 // and cycles of the previous items are gone.
                 using var itemScope = context.EnterRenderTagScope();
 
-                context.SetValue("forloop", forloop);
+                if (forloop is not null)
+                {
+                    context.SetValue("forloop", forloop);
+                }
+
                 ApplyAssignStatements(assignedValues, context);
                 SetVariableUnlessNil(variableName, list[i], context);
 
-                forloop.Index = i + 1;
-                forloop.Index0 = i;
-                forloop.RIndex = length - i;
-                forloop.RIndex0 = length - i - 1;
-                forloop.First = i == 0;
-                forloop.Last = i == length - 1;
+                if (forloop is not null)
+                {
+                    forloop.Index = i + 1;
+                    forloop.Index0 = i;
+                    forloop.RIndex = length - i;
+                    forloop.RIndex0 = length - i - 1;
+                    forloop.First = i == 0;
+                    forloop.Last = i == length - 1;
+                }
 
                 await template.RenderAsync(output, encoder, context);
             }
