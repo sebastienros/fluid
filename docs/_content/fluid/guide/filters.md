@@ -63,7 +63,7 @@ Documentation: https://docs.microsoft.com/en-us/dotnet/api/system.string.format
 
 ### handleize
 
-Converts a text to a handle, like the ones in Shopify URLs. `handle` is an alias.
+Converts a text to a handle, with the same result as Shopify's [`handleize`](https://shopify.dev/docs/api/liquid/filters/handleize) filter. `handle` is an alias.
 
 Input
 
@@ -77,9 +77,12 @@ Output
 mens-t-shirts-red
 ```
 
-The result is in lowercase, and each run of spaces and punctuation is a single dash, with none at the start or the end. Quotes, apostrophes, parentheses and brackets are removed without separating words. Unlike in Shopify, pascal and camel case words are split too, so `SomeThing` is `some-thing`, and `_` is a dash.
+- The result is in lowercase, whatever the culture.
+- Straight quotes and apostrophes, parentheses and brackets are removed without separating words.
+- Letters and digits of any script, `_` and emojis are kept. Each run of other characters is a single dash, with none at the start or the end. This includes the typographic apostrophe, so `men’s` is `men-s`.
+- Accented Latin letters are converted to ASCII, so `Crème Brûlée` is `creme-brulee` and `Straße` is `strasse`.
 
-**Breaking change:** spaces and punctuation used to be removed, so `hello world` was `helloworld`, and an uppercase word was split before its last letter when it wasn't at the end of the text.
+**Breaking change:** `handleize` used to remove spaces and punctuation, so `hello world` was `helloworld`, and to split pascal and camel case words, so `SomeThing` was `some-thing` and is now `something`. It also removed `_`, and kept accents.
 
 ## Color filters
 

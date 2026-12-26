@@ -12,8 +12,6 @@ namespace Fluid.Filters;
 
 public static class MiscFilters
 {
-    private const char KebabCaseSeparator = '-';
-
     public static FilterCollection WithMiscFilters(this FilterCollection filters)
     {
         filters.AddFilter("default", Default);
@@ -49,89 +47,13 @@ public static class MiscFilters
     }
 
     /// <summary>
-    /// Converts a text, or a pascal/camel case identifier, to lower kebab-case.
+    /// Converts a text to a handle like Shopify: "Health potion" is "health-potion".
     /// </summary>
     public static ValueTask<FluidValue> Handleize(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
         LiquidException.ThrowFilterArgumentsCount("handleize", expected: 0, arguments);
 
-        var value = input.ToStringValue(context);
-        var result = new ValueStringBuilder(stackalloc char[512]);
-        var lastIndex = value.Length - 1;
-
-        for (var i = 0; i < value.Length; i++)
-        {
-            var currentChar = value[i];
-            var lookAheadChar = i == lastIndex
-                ? '\0'
-                : value[i + 1];
-
-            if (!char.IsLetterOrDigit(currentChar))
-            {
-                // Spaces and punctuation separate words
-                if (!IsRemoved(currentChar) && result.Length != 0 && result[^1] != KebabCaseSeparator)
-                {
-                    result.Append(KebabCaseSeparator);
-                }
-
-                continue;
-            }
-
-            if (i == 0 || i == lastIndex)
-            {
-                result.Append(currentChar);
-
-                continue;
-            }
-
-            if (char.IsUpper(lookAheadChar))
-            {
-                if (char.IsUpper(currentChar))
-                {
-                    result.Append(currentChar);
-                }
-                else
-                {
-                    if (char.IsUpper(lookAheadChar) && char.IsDigit(currentChar))
-                    {
-                        result.Append(currentChar);
-                    }
-                    else
-                    {
-                        result.Append(currentChar);
-                        result.Append(KebabCaseSeparator);
-                    }
-                }
-            }
-            else
-            {
-                if (char.IsUpper(currentChar))
-                {
-                    // A capital letter starts a word when a lowercase one follows, otherwise it is part of an uppercase word
-                    if (result.Length != 0 && result[^1] != KebabCaseSeparator && char.IsLower(lookAheadChar))
-                    {
-                        result.Append(KebabCaseSeparator);
-                    }
-                }
-
-                result.Append(currentChar);
-            }
-        }
-
-        // Like in Shopify's handles, quotes, parentheses and brackets are removed without separating words ("men's"
-        // is "mens"). So are typographic apostrophes, and combining marks, which belong to the letter they follow.
-        static bool IsRemoved(char c)
-        {
-            return c is '\'' or '\u2019' or '"' or '(' or ')' or '[' or ']'
-                || char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
-        }
-
-        if (result.Length != 0 && result[^1] == KebabCaseSeparator)
-        {
-            result.Length--;
-        }
-
-        return StringValue.Create(result.ToString().ToLowerInvariant());
+        return StringValue.Create(ShopifyHandle.Create(input.ToStringValue(context)));
     }
 
     public static ValueTask<FluidValue> Default(FluidValue input, FilterArguments arguments, TemplateContext context)
