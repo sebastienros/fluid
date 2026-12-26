@@ -183,6 +183,10 @@ public abstract class ObjectValueBase : FluidValue
             return Awaited(task);
         }
 
+        if (context.IgnoresUndefinedMembers)
+        {
+            return NilValue.Instance;
+        }
         if (context.Options.StrictVariables)
         {
             throw new FluidException($"Undefined variable '{name}'");
@@ -228,6 +232,11 @@ public abstract class ObjectValueBase : FluidValue
 
             if (accessor == null)
             {
+                if (context.IgnoresUndefinedMembers)
+                {
+                    return NilValue.Instance;
+                }
+
                 // The path up to and including the member that wasn't found.
                 if (context.Options.StrictVariables)
                 {

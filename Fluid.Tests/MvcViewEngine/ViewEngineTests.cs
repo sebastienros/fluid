@@ -3,6 +3,7 @@ using Fluid.ViewEngine;
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Encodings.Web;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -110,6 +111,193 @@ public class ViewEngineTests
         await sw.FlushAsync();
 
         Assert.Equal("ViewStart2ViewStart1Hello World", sw.ToString());
+    }
+
+    [Theory]
+    [InlineData("break")]
+    [InlineData("continue")]
+    public async Task InterruptInViewStartShouldNotSkipTheView(string tag)
+    {
+        _mockFileProvider.Add("Views/Home/Index.liquid", "[View]");
+        _mockFileProvider.Add("Views/Home/_ViewStart.liquid", "[ViewStart1]{% " + tag + " %}skipped");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "[ViewStart2]{% if true %}{% " + tag + " %}{% endif %}skipped");
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Home/Index.liquid", new TemplateContext());
+
+        Assert.Equal("[ViewStart2][ViewStart1][View]", sw.ToString());
+    }
+
+    [Fact]
+    public async Task InterruptInViewStartShouldNotSkipTheViewWhenTemplatesAreRewritten()
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "{{ 1 | plus: 2 }}");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "[ViewStart]{% break %}skipped");
+
+        // Use a visitor to replace 2 with 4
+        _options.TemplateOptionsBuilder.WithTemplateParsed((path, template) =>
+        {
+            var visitor = new Visitors.ReplaceTwosVisitor(Values.NumberValue.Create(4));
+            return visitor.VisitTemplate(template);
+        });
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("[ViewStart]5", sw.ToString());
+    }
+
+    // A template that only implements IFluidTemplate, like a compiled one.
+    private sealed class CustomTemplate(Func<IFluidOutput, TextEncoder, TemplateContext, ValueTask> render) : IFluidTemplate
+    {
+        public ValueTask RenderAsync(IFluidOutput output, TextEncoder encoder, TemplateContext context) => render(output, encoder, context);
+    }
+
+    private static CustomTemplate CreateCustomTemplate(string text, bool suspends, string layout = null) => new(async (output, encoder, context) =>
+    {
+        if (suspends)
+        {
+            await Task.Yield();
+        }
+
+        if (layout != null)
+        {
+            context.AmbientValues[Constants.LayoutIndex] = layout;
+        }
+
+        output.Write(text);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShouldRenderViewStartsReplacedByCustomTemplates(bool suspends)
+    {
+        _mockFileProvider.Add("Views/Home/Index.liquid", "[View]");
+        _mockFileProvider.Add("Views/Home/_ViewStart.liquid", "[ViewStart1]");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "[ViewStart2]");
+
+        _options.TemplateOptionsBuilder.WithTemplateParsed((path, template) =>
+            path == "Home/_ViewStart.liquid" ? CreateCustomTemplate("[custom]", suspends) : template);
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Home/Index.liquid", new TemplateContext());
+
+        Assert.Equal("[ViewStart2][custom][View]", sw.ToString());
+    }
+
+    [Fact]
+    public async Task ShouldRenderViewStartsReplacedByCustomTemplatesWhenTheViewIsRewritten()
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "{{ 1 | plus: 2 }}");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "[ViewStart]");
+
+        // The view is composed with the custom template before the callback receives it.
+        _options.TemplateOptionsBuilder.WithTemplateParsed((path, template) =>
+            path == "_ViewStart.liquid"
+                ? CreateCustomTemplate("[custom]", suspends: false)
+                : new Visitors.ReplaceTwosVisitor(Values.NumberValue.Create(4)).VisitTemplate(template));
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("[custom]5", sw.ToString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShouldApplyTheLayoutSetByACustomViewStart(bool suspends)
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "[View]");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "");
+        _mockFileProvider.Add("Views/_Layout.liquid", "[Layout]{% renderbody %}[Footer]");
+
+        _options.TemplateOptionsBuilder.WithTemplateParsed((path, template) =>
+            path == "_ViewStart.liquid" ? CreateCustomTemplate("[custom]", suspends, layout: "_Layout") : template);
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("[Layout][custom][View][Footer]", sw.ToString());
+    }
+
+    [Fact]
+    public async Task ShouldApplyLayoutsWhenTemplatesAreWrappedInCustomTemplates()
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "[View{{ title }}]");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "{% layout '_Layout' %}{% assign title = '!' %}[ViewStart]");
+        _mockFileProvider.Add("Views/_Layout.liquid", "{% layout '_Outer' %}[Layout]{% renderbody %}");
+        _mockFileProvider.Add("Views/_Outer.liquid", "[Outer]{% renderbody %}[Footer]");
+
+        _options.TemplateOptionsBuilder.WithTemplateParsed((path, template) => new CustomTemplate(template.RenderAsync));
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("[Outer][Layout][ViewStart][View!][Footer]", sw.ToString());
+    }
+
+    [Theory]
+    [InlineData("break")]
+    [InlineData("continue")]
+    public async Task InterruptInViewShouldEndTheViewAndKeepItsLayout(string tag)
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "[View]{% " + tag + " %}skipped");
+        _mockFileProvider.Add("Views/_ViewStart.liquid", "{% layout '_Layout' %}{% " + tag + " %}skipped");
+        _mockFileProvider.Add("Views/_Layout.liquid", "[Layout]{% renderbody %}[Footer]{% " + tag + " %}skipped");
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("[Layout][View][Footer]", sw.ToString());
+    }
+
+    [Theory]
+    [InlineData("break")]
+    [InlineData("continue")]
+    public async Task InterruptInPartialShouldOnlyEndThePartial(string tag)
+    {
+        _mockFileProvider.Add("Views/Index.liquid", "{% for i in (1..2) %}{{ i }}{% partial 'Item' %}|{% endfor %}");
+        _mockFileProvider.Add("Partials/Item.liquid", "[Partial]{% " + tag + " %}skipped");
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext());
+
+        Assert.Equal("1[Partial]|2[Partial]|", sw.ToString());
+    }
+
+    [Theory]
+    [InlineData("break")]
+    [InlineData("continue")]
+    public async Task PendingInterruptsOfAPartialShouldNotReachTheView(string tag)
+    {
+        // An include over an array stacks an interrupt per item that reaches one, and only the last is its completion.
+        _mockFileProvider.Add("Partials/Interrupt.liquid", "x{% " + tag + " %}");
+        _mockFileProvider.Add("Partials/Item.liquid", "{% assign items = 'a,b,c' | split: ',' %}{% include 'Interrupt' for items %}skipped");
+        _mockFileProvider.Add("Views/Index.liquid", "{% partial 'Item' %}|{% for i in (1..3) %}[{{ i }}]{% endfor %}");
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext(_options.TemplateOptions));
+
+        Assert.Equal("xxx|[1][2][3]", sw.ToString());
+    }
+
+    // The expected results are the ones of the render tag in the Liquid gem.
+    [Theory]
+    [InlineData("{% for j in (1..4) %}{% partial 'Loop' %}{% include 'Interrupt' for items %}{% endfor %}|", "<123>xxx<123><123><123>xxx")]
+    [InlineData("{% for j in (1..4) %}{% partial 'Loop' %}{% for i in (1..1) %}{% include 'Interrupt' for items %}{% endfor %}{% endfor %}|", "<123>xxx<123><123>xxx<123>|")]
+    public async Task PendingInterruptsOfTheViewShouldNotReachThePartial(string source, string expected)
+    {
+        // The iterations that start with a pending interrupt still render their first tag, which is the partial.
+        _mockFileProvider.Add("Partials/Interrupt.liquid", "x{% continue %}");
+        _mockFileProvider.Add("Partials/Loop.liquid", "<{% for i in (1..3) %}{{ i }}{% endfor %}>");
+        _mockFileProvider.Add("Views/Index.liquid", "{% assign items = 'a,b,c' | split: ',' %}" + source);
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext(_options.TemplateOptions));
+
+        Assert.Equal(expected, sw.ToString());
     }
 
     [Fact]

@@ -73,7 +73,7 @@ internal static class LiquidCase
         return builder.ToString();
     }
 
-    private static bool IsAscii(string value)
+    internal static bool IsAscii(string value)
     {
 #if NET8_0_OR_GREATER
         return Ascii.IsValid(value);

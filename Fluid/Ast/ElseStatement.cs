@@ -111,9 +111,17 @@ public sealed class ElseStatement : TagStatement, ISourceable
 
         for (var i = startIndex; i < Statements.Count; i++)
         {
+            var statement = Statements[i];
+
+            // Skip writing TextSpanStatements (whitespace)
+            if (_stripWhitespace && statement is TextSpanStatement)
+            {
+                continue;
+            }
+
             context.IncrementSteps();
 
-            completion = await Statements[i].WriteToAsync(output, encoder, context);
+            completion = await statement.WriteToAsync(output, encoder, context);
 
             if (completion != Completion.Normal)
             {

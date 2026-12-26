@@ -44,6 +44,10 @@ var options = new TemplateOptionsBuilder()
     .Build();
 ```
 
+A converter is called for every value read from the model, whatever the type of the member: strings, numbers, booleans and dates are converted like any other value, and like their nullable versions. It runs each time such a value is read, so check the type first and return `null` early for the ones it doesn't handle.
+
+> **Breaking change:** members of type `bool` and `int` used to skip the converters. A converter that matches them, for instance with `value is int`, now applies to these members too.
+
 > Note: Type mappings are defined globally for the application.
 
 `System.Text.Json.Nodes` values are supported by default: `JsonObject` and `JsonArray` map to Liquid dictionaries and arrays, and scalar `JsonValue` nodes map to the corresponding Liquid values. Configured value converters run before these built-in mappings, so they can override the default behavior; return `null` to continue with the built-in conversion.

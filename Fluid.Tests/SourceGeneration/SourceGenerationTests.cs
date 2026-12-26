@@ -63,6 +63,11 @@ public class SourceGenerationTests
     [InlineData("a{% break %}b", "a")]
     [InlineData("a{% continue %}b", "a")]
     [InlineData("a{% if true %}{% break %}{% endif %}b{{ 'c' }}", "a")]
+    // An else branch flows a break or continue to the outer loop, a loop's too since it has no iteration to stop.
+    [InlineData("{% for i in (1..3) %}{{ i }}{% for j in empty %}{% else %}{% break %}{% endfor %}x{% endfor %}y", "1y")]
+    [InlineData("{% for i in (1..3) %}{{ i }}{% for j in empty %}{% else %}{% continue %}{% endfor %}x{% endfor %}y", "123y")]
+    [InlineData("{% for i in (1..3) %}{{ i }}{% unless true %}{% else %}{% break %}{% endunless %}x{% endfor %}y", "1y")]
+    [InlineData("{% for i in (1..3) %}{{ i }}{% unless i == 2 %}{% else %}{% continue %}{% endunless %}x{% endfor %}y", "1x23xy")]
     [InlineData("{% if true %} {% increment a %} {% endif %}", " 0 ")]
     // Like Liquid, a loop whose body and else branch only contain whitespace, comments or assignments is blank.
     [InlineData("[{% for i in (1..3) %}\n  {% assign x = i %}\n{% endfor %}]", "[]")]
@@ -286,6 +291,34 @@ public class SourceGenerationTests
         }));
 
         Assert.Contains(nameof(CustomStatement), ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("a{% assign x = 1 %}", "a[1]")]
+    // Like in the interpreter, a break only ends the template it is in.
+    [InlineData("a{% break %}b", "a[]")]
+    public async Task CompiledTemplate_RendersInCompositeTemplate(string liquid, string expected)
+    {
+        var compiled = CompileTemplate(liquid, new MockFileProvider());
+        var composite = new CompositeFluidTemplate(compiled, new FluidParser().Parse("[{{ x }}]"));
+
+        Assert.Equal(expected, await composite.RenderAsync(new TemplateContext()));
+    }
+
+    [Fact]
+    public void Compile_Fails_WhenCompositeContainsCompiledTemplate()
+    {
+        // The compiled template can't be compiled again, and its output would be lost.
+        var compiled = CompileTemplate("a", new MockFileProvider());
+        var composite = new CompositeFluidTemplate(compiled, new FluidParser().Parse("b"));
+
+        var ex = Assert.Throws<SourceGenerationException>(() => composite.Compile(new SourceGenerationOptions
+        {
+            Namespace = "Fluid.Tests.Generated",
+            ClassName = "Incompatible"
+        }));
+
+        Assert.Contains(nameof(TemplateStatement), ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

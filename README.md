@@ -356,6 +356,8 @@ Fluid provides some non-standard filters by default, which format values with .N
 | `{{ 123 \| format_number: "N" }}` | `123.00` |
 | `{{ "hello {0} {1:C}" \| format_string: "world", 123 }}` | `hello world $123.00` |
 
+The `handleize` filter, or `handle`, converts a text to a handle like Shopify: `{{ "Men's T-Shirts" | handleize }}` renders `mens-t-shirts`. **Breaking change:** it used to remove spaces and punctuation instead of replacing them with dashes, and to split camel case words. See [handleize](https://sebastienros.github.io/fluid/guide/filters/#handleize).
+
 The [Shopify money filters](https://shopify.dev/docs/api/liquid/filters/money) and the color filters are opt-in:
 
 ```csharp

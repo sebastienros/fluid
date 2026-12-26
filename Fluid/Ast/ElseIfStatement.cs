@@ -113,8 +113,17 @@ public sealed class ElseIfStatement : TagStatement, ISourceable
         // Process statements until next block or end of statements
         for (var index = startIndex; index < Statements.Count; index++)
         {
+            var statement = Statements[index];
+
+            // Skip writing TextSpanStatements (whitespace)
+            if (_stripWhitespace && statement is TextSpanStatement)
+            {
+                continue;
+            }
+
             context.IncrementSteps();
-            completion = await Statements[index].WriteToAsync(output, encoder, context);
+
+            completion = await statement.WriteToAsync(output, encoder, context);
             if (completion != Completion.Normal)
             {
                 // Stop processing the block statements

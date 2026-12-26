@@ -16,9 +16,9 @@ public partial class LissicProductList
 // Lissic doesn't encode values, htmlTextSafe does. Its truncate filter doesn't add an ellipsis, unlike Liquid's.
 [TemplateText("""
     <li>
-      <h2>{{ name <htmlTextSafe> }}</h2>
+      <h2>{{ name | htmlTextSafe }}</h2>
            Only {{ price }}
-           {{ description <truncate('12') | append('...') | htmlTextSafe> }}
+           {{ description | truncate(12) | append('...') | htmlTextSafe }}
     </li>
 
 """)]

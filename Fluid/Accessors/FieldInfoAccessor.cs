@@ -17,7 +17,7 @@ public sealed class FieldInfoAccessor : MemberAccessor
         Delegate converter = null;
 
         // We use a converter to FluidValue for known types to prevent the more expensive FluidValue.Create call
-        // that will use ValueConverters
+        // that will use ValueConverters. It is only used when no value converters are configured.
 
         converter = Type.GetTypeCode(fieldInfo.FieldType) switch
         {

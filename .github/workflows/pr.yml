@@ -36,6 +36,11 @@ jobs:
     - name: Test
       run: dotnet test -c Release
 
+    # The tests restore the benchmarks but don't build them, so a dependency update could break them unnoticed
+    - name: Build Fluid.Benchmarks
+      if: matrix.os == 'ubuntu-latest'
+      run: dotnet build Fluid.Benchmarks -c Release
+
     - name: Publish Fluid.Core.Tool (native AOT)
       if: matrix.os == 'ubuntu-latest'
       run: dotnet publish Fluid.Core.Tool --configuration Release --output tool-out

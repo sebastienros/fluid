@@ -12,7 +12,7 @@ internal static class AccessorValueConverter
             return null;
         }
 
-        if (isEnum)
+        if (isEnum || options.HasValueConverters)
         {
             return FluidValue.Create(value, options);
         }

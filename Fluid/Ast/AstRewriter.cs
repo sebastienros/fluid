@@ -81,6 +81,16 @@ public class AstRewriter : AstVisitor
 
     public override IFluidTemplate VisitTemplate(IFluidTemplate template)
     {
+        if (template is CompositeFluidTemplate composite)
+        {
+            // A break or continue only ends the template it is in, so the templates are kept apart.
+            return composite.RewriteTemplates(statements =>
+            {
+                TryRewriteStatements(statements, out var result);
+                return result;
+            });
+        }
+
         if (template is IStatementList list)
         {
             if (TryRewriteStatements(list.Statements, out var statements))
@@ -600,6 +610,11 @@ public class AstRewriter : AstVisitor
         }
 
         return renderStatement;
+    }
+
+    protected internal override Statement VisitTemplateStatement(TemplateStatement templateStatement)
+    {
+        return templateStatement;
     }
 
     protected internal override Statement VisitTextSpanStatement(TextSpanStatement textSpanStatement)

@@ -324,6 +324,18 @@ public class TemplateContext
     public FluidValue Model { get; } = NilValue.Instance;
 
     /// <summary>
+    /// Gets or sets whether a <c>self</c> object was created, which a variable can hold: reading its members reads the
+    /// variables of any loop.
+    /// </summary>
+    internal bool HasSelfObject { get; set; }
+
+    /// <summary>
+    /// Gets whether every loop keeps its <c>forloop</c> variable, because of something that can read it and isn't visible
+    /// in the template the loop is in.
+    /// </summary>
+    internal bool KeepsForLoop => HasSelfObject || Options.ReplacesBuiltInFilter;
+
+    /// <summary>
     /// Gets or sets the delegate to execute when a Capture tag has been evaluated.
     /// </summary>
     public TemplateOptions.CapturedDelegate Captured { get; set; }
@@ -337,6 +349,14 @@ public class TemplateContext
     /// Gets or sets the delegate to execute when an undefined value is used.
     /// </summary>
     public TemplateOptions.UndefinedDelegate Undefined { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether a member the model doesn't have is nil instead of undefined, which neither throws with
+    /// <see cref="TemplateOptions.StrictVariables"/> nor calls <see cref="Undefined"/>. It is on the context, and not an
+    /// argument of the lookup, so that it reaches the <see cref="ObjectValueBase"/> classes that override
+    /// <see cref="FluidValue.GetValueAsync"/>.
+    /// </summary>
+    internal bool IgnoresUndefinedMembers { get; set; }
 
     /// <summary>
     /// Enters a scope with the specified lookup and assignment behavior.

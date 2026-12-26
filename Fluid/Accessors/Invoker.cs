@@ -21,10 +21,14 @@ internal sealed class Invoker<T, TResult> : Invoker
     public override FluidValue Invoke(object target, TemplateOptions options)
     {
         var result = _d((T)target);
-        return result is null
-            ? null
-            : _converter != null
-                ? _converter(result, options)
-                : FluidValue.Create(result, options);
+        if (result is null)
+        {
+            return null;
+        }
+
+        // The typed converter skips the value converters of the options, so it is only used without them.
+        return _converter != null && !options.HasValueConverters
+            ? _converter(result, options)
+            : FluidValue.Create(result, options);
     }
 }

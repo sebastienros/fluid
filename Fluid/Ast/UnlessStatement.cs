@@ -123,7 +123,7 @@ public sealed class UnlessStatement : TagStatement, ISourceable
             // No elsif matched, execute else if present
             if (Else != null)
             {
-                await Else.WriteToAsync(output, encoder, context);
+                return await Else.WriteToAsync(output, encoder, context);
             }
         }
 

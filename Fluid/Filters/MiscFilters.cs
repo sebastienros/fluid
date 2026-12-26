@@ -12,8 +12,6 @@ namespace Fluid.Filters;
 
 public static class MiscFilters
 {
-    private const char KebabCaseSeparator = '-';
-
     public static FilterCollection WithMiscFilters(this FilterCollection filters)
     {
         filters.AddFilter("default", Default);
@@ -49,74 +47,13 @@ public static class MiscFilters
     }
 
     /// <summary>
-    /// Converts from pascal/camel case to lower kebab-case.
+    /// Converts a text to a handle like Shopify: "Health potion" is "health-potion".
     /// </summary>
     public static ValueTask<FluidValue> Handleize(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
         LiquidException.ThrowFilterArgumentsCount("handleize", expected: 0, arguments);
 
-        var value = input.ToStringValue(context);
-        var result = new ValueStringBuilder(stackalloc char[512]);
-        var lastIndex = value.Length - 1;
-
-        for (var i = 0; i < value.Length; i++)
-        {
-            var currentChar = value[i];
-            var lookAheadChar = i == lastIndex
-                ? '\0'
-                : value[i + 1];
-
-            if (!char.IsLetterOrDigit(currentChar))
-            {
-                continue;
-            }
-
-            if (i == 0 || i == lastIndex)
-            {
-                result.Append(currentChar);
-
-                continue;
-            }
-
-            if (IsCapitalLetter(lookAheadChar))
-            {
-                if (IsCapitalLetter(currentChar))
-                {
-                    result.Append(currentChar);
-                }
-                else
-                {
-                    if (IsCapitalLetter(lookAheadChar) && char.IsDigit(currentChar))
-                    {
-                        result.Append(currentChar);
-                    }
-                    else
-                    {
-                        result.Append(currentChar);
-                        result.Append(KebabCaseSeparator);
-                    }
-                }
-            }
-            else
-            {
-                if (IsCapitalLetter(currentChar))
-                {
-                    if (result.Length != 0 && result[^1] != KebabCaseSeparator && !char.IsDigit(lookAheadChar))
-                    {
-                        result.Append(KebabCaseSeparator);
-                    }
-                }
-
-                result.Append(currentChar);
-            }
-        }
-
-        static bool IsCapitalLetter(char c)
-        {
-            return (uint)(c - 'A') <= (uint)('Z' - 'A');
-        }
-
-        return StringValue.Create(result.ToString().ToLowerInvariant());
+        return StringValue.Create(ShopifyHandle.Create(input.ToStringValue(context)));
     }
 
     public static ValueTask<FluidValue> Default(FluidValue input, FilterArguments arguments, TemplateContext context)

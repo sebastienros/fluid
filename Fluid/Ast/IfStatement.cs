@@ -188,6 +188,13 @@ public sealed class IfStatement : TagStatement, ISourceable
             for (var i = statementStartIndex; i < Statements.Count; i++)
             {
                 var statement = Statements[i];
+
+                // Skip writing TextSpanStatements (whitespace)
+                if (_isWhitespaceOrCommentOnly && statement is TextSpanStatement)
+                {
+                    continue;
+                }
+
                 completion = await statement.WriteToAsync(output, encoder, context);
 
                 if (completion != Completion.Normal)
@@ -202,10 +209,8 @@ public sealed class IfStatement : TagStatement, ISourceable
         }
         else
         {
-            await AwaitedElseBranch(null, BooleanValue.False, new ValueTask<Completion>(), output, encoder, context, startIndex: 0);
+            return await AwaitedElseBranch(null, BooleanValue.False, new ValueTask<Completion>(), output, encoder, context, startIndex: 0);
         }
-
-        return Completion.Normal;
     }
 
     private async ValueTask<Completion> AwaitedElseBranch(
