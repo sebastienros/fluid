@@ -12,28 +12,28 @@ TL;DR — Fluid is faster and allocates less memory than all other well-known .N
 
 **Parse: Parses a simple HTML template containing filters and properties**
 
-Scriban takes 71% longer to parse and allocates 4 times as much memory as Fluid.
+Scriban takes 64% longer to parse and allocates almost 4 times as much memory as Fluid.
 
 ![Parse benchmark comparison](/fluid/assets/benchmarks/benchmark-parse.svg)
 
 **ParseBig: Parses a Blog Post template**
 
-Scriban takes 2.4 times as long to parse and allocates over 5 times as much memory as Fluid.
+Scriban takes 2.2 times as long to parse and allocates over 5 times as much memory as Fluid.
 
 ![Large template parse benchmark comparison](/fluid/assets/benchmarks/benchmark-parse-big.svg)
 
 **Render: Renders a simple HTML template containing filters and properties, with 100 elements**
 
-DotLiquid takes almost 13 times as long to render and allocates 18 times as much memory as Fluid.
-The second best, Handlebars (Mustache), takes 66% longer and allocates over 3 times as much memory.
+DotLiquid takes over 12 times as long to render and allocates 18 times as much memory as Fluid.
+The second best, Handlebars (Mustache), takes 59% longer and allocates over 3 times as much memory.
 
 ![Render benchmark comparison](/fluid/assets/benchmarks/benchmark-render.svg)
 
-Tested on 11/8/2026 with
-- Parlot 2.2.1
-- Scriban 7.5.3
+Tested on 12/25/2026 with
+- Parlot 2.5.1
+- Scriban 7.6.1
 - DotLiquid 2.3.260
-- Handlebars.Net 2.4.3
+- Handlebars.Net 2.5.0
 
 - Liquid.NET 0.10.0 (Ignored since much slower and not in active development for a long time)
 
@@ -42,31 +42,32 @@ Tested on 11/8/2026 with
 <summary>Benchmark.NET data</summary>
 
 ``` text
-BenchmarkDotNet v0.15.8, macOS Sequoia 15.8.2 (24H232) [Darwin 24.6.0]
+BenchmarkDotNet v0.16.0-preview.2, macOS 27.3.1 (26C91) [Darwin 27.3.0]
 Apple M4 Pro, 1 CPU, 14 logical and 14 physical cores
-.NET SDK 11.0.100-rc.3.26522.148
-  [Host]   : .NET 10.0.11 (10.0.11, 10.0.1126.37416), Arm64 RyuJIT armv8.0-a
-  ShortRun : .NET 10.0.11 (10.0.11, 10.0.1126.37416), Arm64 RyuJIT armv8.0-a
+Memory: 48 GB Total, 25.95 GB Available
+.NET SDK 11.0.100
+  [Host]   : .NET 11.0.0 (11.0.0, 11.0.26.53018), Arm64 RyuJIT armv8.0-a
+  ShortRun : .NET 11.0.0 (11.0.0, 11.0.26.53018), Arm64 RyuJIT armv8.0-a
 
 Job=ShortRun  IterationCount=3  LaunchCount=1
 WarmupCount=3
 
-| Method              | Mean       | Error       | StdDev     | Ratio  | RatioSD | Gen0    | Gen1    | Allocated | Alloc Ratio |
-|-------------------- |-----------:|------------:|-----------:|-------:|--------:|--------:|--------:|----------:|------------:|
-| Fluid_Parse         |   1.411 us |   0.0809 us |  0.0044 us |   1.00 |    0.00 |  0.2975 |       - |   2.45 KB |        1.00 |
-| Scriban_Parse       |   2.419 us |   0.2555 us |  0.0140 us |   1.71 |    0.01 |  1.2245 |  0.0648 |  10.01 KB |        4.09 |
-| DotLiquid_Parse     |   3.879 us |   0.0956 us |  0.0052 us |   2.75 |    0.01 |  1.9608 |  0.0229 |  16.05 KB |        6.56 |
-| Handlebars_Parse    | 440.647 us | 390.3733 us | 21.3977 us | 312.25 |   13.16 | 15.6250 |  7.8125 | 132.63 KB |       54.24 |
-|                     |            |             |            |        |         |         |         |           |             |
-| Fluid_ParseBig      |   5.933 us |   0.1952 us |  0.0107 us |   1.00 |    0.00 |  1.1368 |  0.0153 |    9.3 KB |        1.00 |
-| Scriban_ParseBig    |  13.990 us |   3.9269 us |  0.2152 us |   2.36 |    0.03 |  5.8746 |  1.1749 |  48.07 KB |        5.17 |
-| DotLiquid_ParseBig  |  20.270 us |   8.1472 us |  0.4466 us |   3.42 |    0.07 | 11.4136 |  0.5188 |  93.46 KB |       10.05 |
-| Handlebars_ParseBig | 344.341 us | 535.0808 us | 29.3296 us |  58.04 |    4.28 | 16.6016 |  7.8125 | 141.46 KB |       15.22 |
-|                     |            |             |            |        |         |         |         |           |             |
-| Fluid_Render        |  13.454 us |   0.1538 us |  0.0084 us |   1.00 |    0.00 |  4.4250 |  0.0610 |  36.28 KB |        1.00 |
-| Scriban_Render      |  67.609 us |  18.1324 us |  0.9939 us |   5.03 |    0.06 | 17.0898 |  2.4414 | 140.73 KB |        3.88 |
-| DotLiquid_Render    | 170.340 us |  17.5619 us |  0.9626 us |  12.66 |    0.06 | 80.5664 | 15.3809 | 659.18 KB |       18.17 |
-| Handlebars_Render   |  22.341 us |   1.3578 us |  0.0744 us |   1.66 |    0.00 | 14.5874 |       - | 119.31 KB |        3.29 |
+| Method              | Mean       | Error      | StdDev    | Ratio  | RatioSD | Gen0    | Gen1    | Allocated | Alloc Ratio |
+|-------------------- |-----------:|-----------:|----------:|-------:|--------:|--------:|--------:|----------:|------------:|
+| Fluid_Parse         |   1.551 us |  0.2163 us | 0.0119 us |   1.00 |    0.00 |  0.3090 |       - |   2.54 KB |        1.00 |
+| Scriban_Parse       |   2.549 us |  0.3042 us | 0.0167 us |   1.64 |    0.01 |  1.2245 |  0.0648 |  10.01 KB |        3.94 |
+| DotLiquid_Parse     |   4.075 us |  0.1225 us | 0.0067 us |   2.63 |    0.02 |  1.9608 |  0.0229 |  16.05 KB |        6.32 |
+| Handlebars_Parse    | 425.752 us | 29.5414 us | 1.6193 us | 274.49 |    2.02 | 16.1133 |  7.8125 | 135.51 KB |       53.37 |
+|                     |            |            |           |        |         |         |         |           |             |
+| Fluid_ParseBig      |   6.364 us |  0.2188 us | 0.0120 us |   1.00 |    0.00 |  1.1444 |  0.0153 |   9.37 KB |        1.00 |
+| Scriban_ParseBig    |  14.115 us |  1.7888 us | 0.0981 us |   2.22 |    0.01 |  5.8746 |  1.1749 |  48.07 KB |        5.13 |
+| DotLiquid_ParseBig  |  19.975 us |  0.8006 us | 0.0439 us |   3.14 |    0.01 | 11.4136 |  0.5188 |  93.46 KB |        9.98 |
+| Handlebars_ParseBig | 293.667 us | 27.9881 us | 1.5341 us |  46.15 |    0.22 | 17.5781 |  8.7891 | 146.19 KB |       15.61 |
+|                     |            |            |           |        |         |         |         |           |             |
+| Fluid_Render        |  13.803 us |  0.1847 us | 0.0101 us |   1.00 |    0.00 |  4.4403 |       - |  36.31 KB |        1.00 |
+| Scriban_Render      |  66.559 us |  7.0809 us | 0.3881 us |   4.82 |    0.02 | 17.0898 |  2.5635 | 140.76 KB |        3.88 |
+| DotLiquid_Render    | 170.225 us |  9.5711 us | 0.5246 us |  12.33 |    0.03 | 80.0781 | 15.1367 | 655.62 KB |       18.06 |
+| Handlebars_Render   |  21.996 us |  0.9468 us | 0.0519 us |   1.59 |    0.00 | 14.5874 |       - | 119.31 KB |        3.29 |
 ```
 
 </details>
@@ -77,13 +78,13 @@ Some engines compile templates into the application instead of reading them at r
 
 **Render: renders the product template to a string**
 
-Compiled Fluid templates are the fastest engine: they take 33% less time than parsed ones and allocate the same memory. RazorSlices takes 24% less time than parsed Fluid templates and allocates 51% more, and Lissic takes 7% more time and allocates 2.3 times as much. Hand-written C# takes 68% less time, for reference.
+Compiled Fluid templates are the fastest engine: they take 36% less time than parsed ones and allocate the same memory. RazorSlices takes 24% less time than parsed Fluid templates and allocates 51% more, and Lissic takes 23% less time and allocates 2.3 times as much. Hand-written C# takes 68% less time, for reference.
 
 ![Compiled templates and static engines render benchmark comparison](/fluid/assets/benchmarks/benchmark-static-render.svg)
 
 **Render to UTF-8: renders the product template as UTF-8 to a buffer, like an HTTP response body**
 
-Compiled Fluid templates take 31% less time than parsed ones. RazorSlices is the fastest engine, taking 48% less time than parsed Fluid templates and allocating 70% less. Lissic takes 14% more time and allocates 3.5 times as much when each render copies the products into the template classes it generates. When the same model is built once and reused, it takes 21% less time and allocates nothing.
+Compiled Fluid templates take 34% less time than parsed ones. RazorSlices takes 49% less time than parsed Fluid templates and allocates 70% less. Lissic takes 24% less time and allocates 3.5 times as much when each render copies the products into the template classes it generates. When the same model is built once and reused, it is the fastest engine, taking 66% less time and allocating nothing.
 
 ![Compiled templates and static engines UTF-8 render benchmark comparison](/fluid/assets/benchmarks/benchmark-static-render-utf8.svg)
 
@@ -93,9 +94,9 @@ These engines are faster because the compiler reads the template, not the applic
 - RazorSlices templates are Razor, so they contain C# code and can never come from users. RazorSlices requires ASP.NET Core.
 - Lissic templates have no expressions or conditions, only a choice between branches by a value. The data has to be copied into the classes it generates, and values are only HTML-encoded with a filter.
 
-Tested on 11/8/2026 on the same machine as the results above, with
+Tested on 12/25/2026 on the same machine as the results above, with
 - RazorSlices 0.12.2
-- Lissic 0.1.4
+- Lissic 0.4.0
 
 <details>
 
@@ -103,25 +104,26 @@ Tested on 11/8/2026 on the same machine as the results above, with
 
 ```
 
-BenchmarkDotNet v0.15.8, macOS Sequoia 15.8.2 (24H232) [Darwin 24.6.0]
+BenchmarkDotNet v0.16.0-preview.2, macOS 27.3.1 (26C91) [Darwin 27.3.0]
 Apple M4 Pro, 1 CPU, 14 logical and 14 physical cores
-.NET SDK 11.0.100-rc.3.26522.148
-  [Host]     : .NET 10.0.11 (10.0.11, 10.0.1126.37416), Arm64 RyuJIT armv8.0-a
-  DefaultJob : .NET 10.0.11 (10.0.11, 10.0.1126.37416), Arm64 RyuJIT armv8.0-a
+Memory: 48 GB Total, 25.85 GB Available
+.NET SDK 11.0.100
+  [Host]     : .NET 11.0.0 (11.0.0, 11.0.26.53018), Arm64 RyuJIT armv8.0-a
+  DefaultJob : .NET 11.0.0 (11.0.0, 11.0.26.53018), Arm64 RyuJIT armv8.0-a
 
 ```
-| Method                           | Categories | Mean      | Error     | StdDev    | Ratio | RatioSD | Gen0    | Gen1   | Allocated | Alloc Ratio |
-|--------------------------------- |----------- |----------:|----------:|----------:|------:|--------:|--------:|-------:|----------:|------------:|
-| HandWritten_Render               | String     |  4.805 μs | 0.0949 μs | 0.1015 μs |  0.32 |    0.01 |  5.3329 | 0.3281 |   44720 B |        1.20 |
-| Fluid_Render                     | String     | 14.895 μs | 0.2933 μs | 0.5213 μs |  1.00 |    0.05 |  4.4250 | 0.0610 |   37153 B |        1.00 |
-| Fluid_SourceGenerated_Render     | String     |  9.994 μs | 0.1510 μs | 0.2213 μs |  0.67 |    0.03 |  4.4098 | 0.0458 |   37089 B |        1.00 |
-| RazorSlices_Render               | String     | 11.272 μs | 0.0546 μs | 0.0511 μs |  0.76 |    0.03 |  6.6833 | 0.7324 |   56112 B |        1.51 |
-| Lissic_Render                    | String     | 15.890 μs | 0.1753 μs | 0.1554 μs |  1.07 |    0.04 | 10.1013 | 1.7090 |   84744 B |        2.28 |
-|                                  |            |           |           |           |       |         |         |        |           |             |
-| Fluid_RenderUtf8                 | Utf8       | 13.580 μs | 0.1099 μs | 0.1028 μs |  1.00 |    0.01 |  2.2888 | 0.0305 |   19201 B |        1.00 |
-| Fluid_SourceGenerated_RenderUtf8 | Utf8       |  9.417 μs | 0.0597 μs | 0.0559 μs |  0.69 |    0.01 |  2.2736 | 0.0305 |   19137 B |        1.00 |
-| RazorSlices_RenderUtf8           | Utf8       |  7.000 μs | 0.0262 μs | 0.0219 μs |  0.52 |    0.00 |  0.6866 |      - |    5792 B |        0.30 |
-| Lissic_RenderUtf8                | Utf8       | 15.493 μs | 0.1390 μs | 0.1300 μs |  1.14 |    0.01 |  8.0261 | 1.3428 |   67280 B |        3.50 |
-| Lissic_PrebuiltModel_RenderUtf8  | Utf8       | 10.749 μs | 0.0414 μs | 0.0367 μs |  0.79 |    0.01 |       - |      - |         - |        0.00 |
+| Method                           | Categories | Mean      | Error     | StdDev    | Ratio | Gen0    | Gen1   | Allocated | Alloc Ratio |
+|--------------------------------- |----------- |----------:|----------:|----------:|------:|--------:|-------:|----------:|------------:|
+| HandWritten_Render               | String     |  4.686 μs | 0.0324 μs | 0.0287 μs |  0.32 |  5.3406 | 0.3281 |   44720 B |        1.20 |
+| Fluid_Render                     | String     | 14.514 μs | 0.0639 μs | 0.0567 μs |  1.00 |  4.4403 |      - |   37177 B |        1.00 |
+| Fluid_SourceGenerated_Render     | String     |  9.267 μs | 0.0215 μs | 0.0180 μs |  0.64 |  4.4098 | 0.0610 |   37113 B |        1.00 |
+| RazorSlices_Render               | String     | 11.069 μs | 0.0546 μs | 0.0484 μs |  0.76 |  6.6986 | 0.6561 |   56112 B |        1.51 |
+| Lissic_Render                    | String     | 11.150 μs | 0.2089 μs | 0.1954 μs |  0.77 | 10.1166 | 1.5106 |   84744 B |        2.28 |
+|                                  |            |           |           |           |       |         |        |           |             |
+| Fluid_RenderUtf8                 | Utf8       | 13.808 μs | 0.0604 μs | 0.0565 μs |  1.00 |  2.2888 | 0.0305 |   19225 B |        1.00 |
+| Fluid_SourceGenerated_RenderUtf8 | Utf8       |  9.158 μs | 0.0441 μs | 0.0413 μs |  0.66 |  2.2888 | 0.0305 |   19161 B |        1.00 |
+| RazorSlices_RenderUtf8           | Utf8       |  7.012 μs | 0.0319 μs | 0.0298 μs |  0.51 |  0.6866 |      - |    5792 B |        0.30 |
+| Lissic_RenderUtf8                | Utf8       | 10.489 μs | 0.0507 μs | 0.0450 μs |  0.76 |  8.0414 | 1.3580 |   67280 B |        3.50 |
+| Lissic_PrebuiltModel_RenderUtf8  | Utf8       |  4.653 μs | 0.0167 μs | 0.0148 μs |  0.34 |       - |      - |         - |        0.00 |
 
 </details>
