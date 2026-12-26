@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
+using System.Linq;
+using System.Text;
 using System.Text.Encodings.Web;
+using System.Threading;
 using System.Threading.Tasks;
 using Fluid.Ast;
 using Fluid.Parser;
@@ -101,8 +103,9 @@ public class ForLoopUsageInterpreterTests
     [InlineData("{% for p in probes %}{{ p.state }}:{{ self.other }},{% endfor %}", "none:ok,none:ok,")]
     // Custom filter keeps forloop.
     [InlineData("{% for p in probes %}{{ p.state }}{{ p.id | loop_index }}{% endfor %}", "has1has2")]
-    // Local macros (before or after loop).
-    [InlineData("{% macro m() %}x{% endmacro %}{% for p in probes %}{{ p.state }}{{ m() }}{% endfor %}", "nonexnonex")]
+    // Calls (before or after loop): the function isn't known until the template renders.
+    [InlineData("{% macro m() %}x{% endmacro %}{% for p in probes %}{{ p.state }}{{ m() }}{% endfor %}", "hasxhasx")]
+    [InlineData("{% macro n() %}{{ forloop.index }}{% endmacro %}{% macro m() %}x{% endmacro %}{% assign m = n %}{% for p in probes %}{{ p.state }}{{ m() }}{% endfor %}", "has1has2")]
     [InlineData("{% macro m() %}{{ forloop.index }}{% endmacro %}{% for p in probes %}{{ p.state }}{{ m() }}{% endfor %}", "has1has2")]
     [InlineData("{% for p in single %}{{ p.state }}{{ m() }}{% endfor %}{% macro m() %}{{ forloop.index }}{% endmacro %}", "has")]
     public async Task ParseTimeAnalysis_SkipsOrKeepsForLoopAccurately(string template, string expected)
@@ -179,6 +182,62 @@ public class ForLoopUsageInterpreterTests
             ("macros", "{% macro m() %}{{ forloop.index }}{% endmacro %}"));
 
         Assert.Equal("has1has2", wildcardShadowed);
+    }
+
+    [Fact]
+    public async Task ParseTimeAnalysis_IncludeCanRedefineAMacro()
+    {
+        var actual = await RenderWithProbesAsync(
+            "{% macro m() %}local{% endmacro %}{% include 'macros' %}{% for p in probes %}{{ p.state }}{{ m() }}{% endfor %}",
+            ("macros", "{% macro m() %}{{ forloop.index }}{% endmacro %}"));
+
+        Assert.Equal("has1has2", actual);
+    }
+
+    [Fact]
+    public void ParseTimeAnalysis_DoesNotFollowMacrosCallingMacros()
+    {
+        // Each macro calls the previous one twice: following the calls would visit the first one 2^60 times.
+        var source = new StringBuilder("{% macro m0() %}x{% endmacro %}");
+        for (var i = 1; i <= 60; i++)
+        {
+            source.Append($"{{% macro m{i}() %}}{{{{ m{i - 1}() }}}}{{{{ m{i - 1}() }}}}{{% endmacro %}}");
+        }
+
+        source.Append("{% for i in (1..2) %}{{ m60() }}{% endfor %}");
+
+        Assert.True(Parser.TryParse(source.ToString(), out _, out var error), error);
+    }
+
+    [Fact]
+    public async Task ParseTimeAnalysis_KeepsForLoopAroundWhatIsNestedTooDeeplyToFollow()
+    {
+        var parser = new FluidParser(new FluidParserOptions { MaxRecursionDepth = 0 });
+        var deep = "{% if false %}{{ 'x'" + string.Concat(Enumerable.Repeat(" | downcase", 20_000)) + " }}{% endif %}";
+        var source = "{% for p in probes %}{{ p.state }}" + deep + "{% endfor %}|{% for p in probes %}{{ p.state }}{% endfor %}";
+
+        IFluidTemplate template = null;
+        var thread = new Thread(() => template = parser.Parse(source), 1024 * 1024);
+        thread.Start();
+        thread.Join();
+
+        var (options, probes) = CreateProbeSetup();
+        var context = new TemplateContext(options);
+        context.SetValue("probes", probes);
+
+        // The other loop is still analyzed.
+        Assert.Equal("hashas|nonenone", await template.RenderAsync(context));
+    }
+
+    [Theory]
+    // The else branch of a loop flows its completion to the outer loop, whether or not it is suspended before.
+    [InlineData("{% for i in (1..3) %}{{ i }}{% for j in empty %}{% else %}{% break %}{% endfor %}x{% endfor %}", "1")]
+    [InlineData("{% for i in (1..3) %}{{ i }}{% for j in empty %}{% else %}{% continue %}{% endfor %}x{% endfor %}", "123")]
+    [InlineData("{% for i in (1..3) %}{{ i }}{% for j in empty %}{% else %}{{ '-' | async_echo }}{% break %}{% endfor %}x{% endfor %}", "1-")]
+    [InlineData("{% for i in (1..3) %}{{ i }}{% for j in empty %}{% else %}{{ '-' | async_echo }}{% continue %}{% endfor %}x{% endfor %}", "1-2-3-")]
+    public async Task ForStatement_ElseFlowsItsCompletion(string template, string expected)
+    {
+        Assert.Equal(expected, await RenderWithProbesAsync(template));
     }
 
     [Fact]

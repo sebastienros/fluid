@@ -33,12 +33,6 @@ public sealed class ForStatement : TagStatement, ISourceable
     private readonly List<Statement> _statementsList;
     private readonly Statement[] _writtenStatements;
 
-    // Defaults to true so standalone ForStatements constructed outside a parsed template always maintain
-    // their forloop variable. ForLoopUsageAnalysis updates this once when the template is constructed,
-    // and only widens false -> true if the same statement instance is reused in another template.
-    private bool _usesForLoop = true;
-    private bool _forLoopUsageAnalyzed;
-
     public ForStatement(
         IReadOnlyList<Statement> statements,
         string identifier,
@@ -156,22 +150,11 @@ public sealed class ForStatement : TagStatement, ISourceable
     public bool OffsetIsContinue { get; }
 
     /// <summary>
-    /// Gets whether this loop maintains its <c>forloop</c> variable when interpreted.
+    /// Gets or sets whether this loop maintains its <c>forloop</c> variable when interpreted. It does until
+    /// <see cref="ForLoopUsageAnalysis"/> finds that nothing reads it, when a template is created with the statement.
+    /// This only depends on what is inside the loop, so a statement can be reused in another template.
     /// </summary>
-    internal bool UsesForLoop => _usesForLoop;
-
-    internal void ApplyForLoopUsage(bool usesForLoop)
-    {
-        if (!_forLoopUsageAnalyzed)
-        {
-            _usesForLoop = usesForLoop;
-            _forLoopUsageAnalyzed = true;
-        }
-        else if (usesForLoop)
-        {
-            _usesForLoop = true;
-        }
-    }
+    internal bool UsesForLoop { get; set; } = true;
 
     private int WrittenStatementsCount => _statementsList is not null ? _statementsList.Count : _writtenStatements.Length;
 
@@ -268,6 +251,34 @@ public sealed class ForStatement : TagStatement, ISourceable
             }
         }
 
+        // The limit of a string is evaluated too, so that an invalid one fails like in Liquid.
+        int? limit = null;
+        if (Limit is not null)
+        {
+            var limitTask = Limit.EvaluateAsync(context);
+            if (!limitTask.IsCompletedSuccessfully)
+            {
+                return WriteToAsyncAwaitedLimit(evaluatedSource, isString, source, startIndex, limitTask, continueOffsetLiteral, collectionName, output, encoder, context);
+            }
+
+            limit = ParseIntegerArgument("limit", limitTask.Result, context);
+        }
+
+        return ExecuteLoopAsync(evaluatedSource, isString, source, startIndex, limit, continueOffsetLiteral, collectionName, output, encoder, context);
+    }
+
+    private ValueTask<Completion> ExecuteLoopAsync(
+        FluidValue evaluatedSource,
+        bool isString,
+        IFluidArray source,
+        int startIndex,
+        int? limit,
+        string continueOffsetLiteral,
+        string collectionName,
+        IFluidOutput output,
+        TextEncoder encoder,
+        TemplateContext context)
+    {
         // Liquid starts a negative offset at the first item, but still ends the slice at offset + limit.
         var itemsBeforeFirst = 0;
         if (startIndex < 0)
@@ -280,18 +291,6 @@ public sealed class ForStatement : TagStatement, ISourceable
 
         if (isString)
         {
-            // The limit is still evaluated, so that an invalid one fails like in Liquid.
-            if (Limit is not null)
-            {
-                var limitTask = Limit.EvaluateAsync(context);
-                if (!limitTask.IsCompletedSuccessfully)
-                {
-                    return WriteToAsyncAwaitedLimit(evaluatedSource, isString, source, startIndex, itemsBeforeFirst, limitTask, continueOffsetLiteral, collectionName, output, encoder, context);
-                }
-
-                ParseIntegerArgument("limit", limitTask.Result, context);
-            }
-
             // The cursor still moves from the offset, like for any other value.
             itemsBeforeFirst -= startIndex;
             startIndex = 0;
@@ -302,38 +301,13 @@ public sealed class ForStatement : TagStatement, ISourceable
             count = Math.Max(0, source.Count - startIndex);
 
             // Like Liquid, a nil limit doesn't limit the items.
-            if (Limit is not null)
+            if (limit is int value)
             {
-                var limitTask = Limit.EvaluateAsync(context);
-                if (!limitTask.IsCompletedSuccessfully)
-                {
-                    return WriteToAsyncAwaitedLimit(evaluatedSource, isString, source, startIndex, itemsBeforeFirst, limitTask, continueOffsetLiteral, collectionName, output, encoder, context);
-                }
-
-                if (ParseIntegerArgument("limit", limitTask.Result, context) is int limit)
-                {
-                    // Like Liquid, the slice ends at offset + limit, so a negative limit renders nothing.
-                    count = Math.Min(count, Math.Max(0, limit - itemsBeforeFirst));
-                }
+                // Like Liquid, the slice ends at offset + limit, so a negative limit renders nothing.
+                count = Math.Min(count, Math.Max(0, value - itemsBeforeFirst));
             }
         }
 
-        return ExecuteLoopAsync(evaluatedSource, isString, source, startIndex, itemsBeforeFirst, count, continueOffsetLiteral, collectionName, output, encoder, context);
-    }
-
-    private ValueTask<Completion> ExecuteLoopAsync(
-        FluidValue evaluatedSource,
-        bool isString,
-        IFluidArray source,
-        int startIndex,
-        int itemsBeforeFirst,
-        int count,
-        string continueOffsetLiteral,
-        string collectionName,
-        IFluidOutput output,
-        TextEncoder encoder,
-        TemplateContext context)
-    {
         // Like Liquid, the continue cursor moves to the end of the slice when the loop starts, before the body runs:
         // a nested loop over the same source continues after the items of the enclosing one. It is the offset as
         // written plus the items in the slice, so a negative offset counts from where it was, not from the first item.
@@ -351,12 +325,18 @@ public sealed class ForStatement : TagStatement, ISourceable
                 {
                     return AwaitedElse(elseTask, context);
                 }
+
+                if (elseTask.Result != Completion.Normal)
+                {
+                    // The loop has no iteration to stop, so the completion flows to the outer loop
+                    return Statement.FromCompletion(elseTask.Result);
+                }
             }
 
             return Statement.FromCompletion(PopPendingInterrupt(context));
         }
 
-        var usesForLoop = _usesForLoop;
+        var usesForLoop = UsesForLoop;
         var parentLoop = usesForLoop ? context.LocalScope.GetValue("forloop") : null;
 
         var scope = context.EnterScope(ScopeBehavior.WriteThrough);
@@ -734,8 +714,10 @@ public sealed class ForStatement : TagStatement, ISourceable
 
     private static async ValueTask<Completion> AwaitedElse(ValueTask<Completion> elseTask, TemplateContext context)
     {
-        await elseTask;
-        return PopPendingInterrupt(context);
+        var completion = await elseTask;
+
+        // The loop has no iteration to stop, so the completion flows to the outer loop
+        return completion != Completion.Normal ? completion : PopPendingInterrupt(context);
     }
 
     private async ValueTask<Completion> WriteToAsyncAwaitedFrom(
@@ -858,37 +840,9 @@ public sealed class ForStatement : TagStatement, ISourceable
         TextEncoder encoder,
         TemplateContext context)
     {
-        var itemsBeforeFirst = 0;
-        if (startIndex < 0)
-        {
-            itemsBeforeFirst = -startIndex;
-            startIndex = 0;
-        }
+        var limit = Limit is null ? null : ParseIntegerArgument("limit", await Limit.EvaluateAsync(context), context);
 
-        int count;
-
-        if (isString)
-        {
-            if (Limit is not null)
-            {
-                ParseIntegerArgument("limit", await Limit.EvaluateAsync(context), context);
-            }
-
-            itemsBeforeFirst -= startIndex;
-            startIndex = 0;
-            count = string.IsNullOrEmpty(evaluatedSource.ToStringValue(context)) ? 0 : 1;
-        }
-        else
-        {
-            count = Math.Max(0, source.Count - startIndex);
-
-            if (Limit is not null && ParseIntegerArgument("limit", await Limit.EvaluateAsync(context), context) is int limit)
-            {
-                count = Math.Min(count, Math.Max(0, limit - itemsBeforeFirst));
-            }
-        }
-
-        return await ExecuteLoopAsync(evaluatedSource, isString, source, startIndex, itemsBeforeFirst, count, continueOffsetLiteral, collectionName, output, encoder, context);
+        return await ExecuteLoopAsync(evaluatedSource, isString, source, startIndex, limit, continueOffsetLiteral, collectionName, output, encoder, context);
     }
 
     private async ValueTask<Completion> WriteToAsyncAwaitedLimit(
@@ -896,7 +850,6 @@ public sealed class ForStatement : TagStatement, ISourceable
         bool isString,
         IFluidArray source,
         int startIndex,
-        int itemsBeforeFirst,
         ValueTask<FluidValue> limitTask,
         string continueOffsetLiteral,
         string collectionName,
@@ -904,25 +857,9 @@ public sealed class ForStatement : TagStatement, ISourceable
         TextEncoder encoder,
         TemplateContext context)
     {
-        var limitValue = ParseIntegerArgument("limit", await limitTask, context);
+        var limit = ParseIntegerArgument("limit", await limitTask, context);
 
-        int count;
-        if (isString)
-        {
-            itemsBeforeFirst -= startIndex;
-            startIndex = 0;
-            count = string.IsNullOrEmpty(evaluatedSource.ToStringValue(context)) ? 0 : 1;
-        }
-        else
-        {
-            count = Math.Max(0, source.Count - startIndex);
-            if (limitValue is int limit)
-            {
-                count = Math.Min(count, Math.Max(0, limit - itemsBeforeFirst));
-            }
-        }
-
-        return await ExecuteLoopAsync(evaluatedSource, isString, source, startIndex, itemsBeforeFirst, count, continueOffsetLiteral, collectionName, output, encoder, context);
+        return await ExecuteLoopAsync(evaluatedSource, isString, source, startIndex, limit, continueOffsetLiteral, collectionName, output, encoder, context);
     }
 
     /// <summary>

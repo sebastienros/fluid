@@ -130,10 +130,10 @@ The templates referenced by `render`, `include` and `from` are compiled with the
 A loop only creates and updates its `forloop` variable when something can read it, which makes the other loops cheaper. Both parsed templates (at parse time) and compiled templates (at build time) run this analysis, looking at everything that runs inside the loop:
 
 - the loop body, including `forloop.parentloop`, `parentloop` and `self` in inner loops;
-- the templates it includes, which share its scope (a template rendered with `render` is isolated and only sees the loop of a `render ... for`);
-- the macros it calls, which run in the scope of the call.
+- in a compiled template, the templates it includes, which share its scope (a template rendered with `render` is isolated and only sees the loop of a `render ... for`);
+- in a compiled template, the macros it calls, which run in the scope of the call.
 
-When the loop runs something the analysis can't look into, it keeps the variable: a filter that isn't built in, a function that isn't a macro of the template, a custom tag or statement, an unresolved `include` or `from`, or a variable whose name is computed, like `{{ [name] }}`.
+When the loop runs something the analysis can't look into, it keeps the variable: a filter that isn't built in, a function that isn't a macro of the template, a custom tag or statement, or a variable whose name is computed, like `{{ [name] }}`. In a parsed template, that is also any `include`, `from` or function call, since the partials and the functions are only known when the template renders.
 
 The only code that can't be followed is .NET code reading the variable from the `TemplateContext` outside of a filter, custom tag or function call, for instance a custom member accessor, a value converter, a context callback such as `TemplateContext.Assigned`, or a custom `FluidValue`. Such code sees no `forloop` unless the template itself uses it. A built-in filter replaced with `AddFilter` is also treated as built in.
 

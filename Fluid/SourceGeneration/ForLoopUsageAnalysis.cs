@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Fluid.Ast;
 using Fluid.Parser;
 using Fluid.Values;
@@ -10,9 +11,13 @@ namespace Fluid.SourceGeneration;
 /// </summary>
 /// <remarks>
 /// A loop is a <see cref="ForStatement"/>, or a <see cref="RenderStatement"/> with a <c>for</c> argument. The analysis
-/// follows everything that runs inside a loop: its body, the templates it includes (which share its scope) and the
-/// macros it calls (which run in the caller's scope). A template rendered with <c>render</c> is isolated and only sees
-/// the loop of a <c>render ... for</c>.
+/// follows everything that runs inside a loop: its body and, when a template is compiled, the templates it includes
+/// (which share its scope) and the macros it calls (which run in the caller's scope). A template rendered with
+/// <c>render</c> is isolated and only sees the loop of a <c>render ... for</c>.
+///
+/// When a template is parsed, neither is known: the templates are loaded when it renders, and an <c>include</c>, an
+/// <c>assign</c> or the model can give another value to the name of a macro. A loop with an <c>include</c> or a call
+/// keeps its variable, which also makes the result for a loop only depend on what is written inside it.
 ///
 /// The analysis is conservative: a loop keeps its variable as soon as something it can't follow runs inside it,
 /// such as a filter that isn't built in, a function that isn't a macro of the template, a custom tag/statement, an
@@ -27,17 +32,17 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
     [ThreadStatic]
     private static ForLoopUsageAnalysis t_interpreterInstance;
 
-    private Func<string, IStatementList> _resolveTemplate;
-    private Dictionary<string, List<MacroStatement>> _macros;
+    // The largest number of loops for which the instance is kept, so that a large template doesn't pin its buffers.
+    private const int MaxReusedLoops = 128;
+
+    private readonly Func<string, IStatementList> _resolveTemplate;
+    private readonly Dictionary<string, List<MacroStatement>> _macros;
     private readonly HashSet<Statement> _loopsUsingVariable = [];
     private HashSet<string> _templatesInProgress;
     private HashSet<MacroStatement> _macrosInProgress;
-    private List<(string Name, Statement[] Loops)> _deferredCalls;
-    private readonly List<ForStatement> _visitedForStatements = [];
-    private HashSet<string> _unresolvedImportedMacros;
-    private bool _hasUnresolvedWildcardImport;
-    private bool _isInterpreterMode;
-    private bool _resolvingDeferredCalls;
+
+    // The loops of a parsed template, or null when the template is compiled.
+    private readonly List<ForStatement> _visitedForStatements;
     private bool _usesOuterForLoop;
 
     // The loops enclosing the node being visited, innermost last.
@@ -45,6 +50,7 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
 
     private ForLoopUsageAnalysis()
     {
+        _visitedForStatements = [];
     }
 
     private ForLoopUsageAnalysis(Func<string, IStatementList> resolveTemplate, Dictionary<string, List<MacroStatement>> macros)
@@ -103,41 +109,33 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
 
         try
         {
-            analysis._isInterpreterMode = true;
             analysis.VisitStatements(statements);
-            analysis.ResolveDeferredCalls();
 
             var visited = analysis._visitedForStatements;
             var used = analysis._loopsUsingVariable;
             for (var i = 0; i < visited.Count; i++)
             {
                 var forStatement = visited[i];
-                forStatement.ApplyForLoopUsage(used.Contains(forStatement));
+                forStatement.UsesForLoop = used.Contains(forStatement);
             }
 
             return analysis._usesOuterForLoop;
         }
         finally
         {
-            analysis.Reset();
-            t_interpreterInstance = analysis;
+            if (analysis._visitedForStatements.Count <= MaxReusedLoops)
+            {
+                analysis.Reset();
+                t_interpreterInstance = analysis;
+            }
         }
     }
 
     private void Reset()
     {
-        _resolveTemplate = null;
         _loopsUsingVariable.Clear();
         _visitedForStatements.Clear();
         _loops.Clear();
-        _macros?.Clear();
-        _templatesInProgress?.Clear();
-        _macrosInProgress?.Clear();
-        _deferredCalls?.Clear();
-        _unresolvedImportedMacros?.Clear();
-        _hasUnresolvedWildcardImport = false;
-        _isInterpreterMode = false;
-        _resolvingDeferredCalls = false;
         _usesOuterForLoop = false;
     }
 
@@ -145,6 +143,44 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
     /// Gets whether the <c>forloop</c> variable of a loop can be read.
     /// </summary>
     public bool UsesForLoop(Statement loop) => _loopsUsingVariable.Contains(loop);
+
+    public override Statement Visit(Statement statement) => CanVisitDeeper() ? base.Visit(statement) : statement;
+
+    public override Expression Visit(Expression expression) => CanVisitDeeper() ? base.Visit(expression) : expression;
+
+    /// <summary>
+    /// Gets whether there is enough stack to visit a node. A template can nest deeper than the visitor can follow, for
+    /// instance with a long chain of filters and no <see cref="FluidParserOptions.MaxRecursionDepth"/>.
+    /// </summary>
+    private bool CanVisitDeeper()
+    {
+        if (_visitedForStatements is null)
+        {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
+            return true;
+        }
+
+#if NET8_0_OR_GREATER
+        if (RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        {
+            return true;
+        }
+#else
+        try
+        {
+            RuntimeHelpers.EnsureSufficientExecutionStack();
+            return true;
+        }
+        catch (InsufficientExecutionStackException)
+        {
+        }
+#endif
+
+        // The template is valid, so parsing it can't fail: like anything that can't be followed, the node keeps the
+        // variable of the loops around it. The loops inside it aren't visited, and keep theirs by default.
+        UseAllEnclosingLoops();
+        return false;
+    }
 
     private void VisitStatements(IReadOnlyList<Statement> statements)
     {
@@ -156,10 +192,7 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
 
     protected internal override Statement VisitForStatement(ForStatement forStatement)
     {
-        if (_isInterpreterMode && !_resolvingDeferredCalls)
-        {
-            _visitedForStatements.Add(forStatement);
-        }
+        _visitedForStatements?.Add(forStatement);
 
         // The source and modifiers are evaluated before the loop starts, and the else block runs without it.
         Visit(forStatement.Source);
@@ -282,22 +315,8 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
             return fromStatement;
         }
 
-        // Unresolved `from` executes the imported template in a child scope of the current scope
-        // and imports unknown macros that can shadow local ones.
+        // Unresolved `from` executes the imported template in a child scope of the current scope.
         UseAllEnclosingLoops();
-
-        if (fromStatement.Functions.Count == 0)
-        {
-            _hasUnresolvedWildcardImport = true;
-        }
-        else
-        {
-            _unresolvedImportedMacros ??= new HashSet<string>(StringComparer.Ordinal);
-            for (var i = 0; i < fromStatement.Functions.Count; i++)
-            {
-                _unresolvedImportedMacros.Add(NormalizeName(fromStatement.Functions[i]));
-            }
-        }
 
         return fromStatement;
     }
@@ -309,19 +328,7 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
             Visit(macroStatement.Arguments[i].Expression);
         }
 
-        if (_isInterpreterMode && !_resolvingDeferredCalls)
-        {
-            var name = NormalizeName(macroStatement.Identifier);
-            _macros ??= new Dictionary<string, List<MacroStatement>>(StringComparer.Ordinal);
-            if (!_macros.TryGetValue(name, out var macros))
-            {
-                _macros[name] = macros = [];
-            }
-
-            macros.Add(macroStatement);
-        }
-
-        // The body runs where the macro is called, which VisitMemberExpression follows. Its own loops are analyzed
+        // The body runs where the macro is called, which VisitMemberExpression handles. Its own loops are analyzed
         // here too, in case the macro is never called by the template.
         var enclosingLoops = _loops;
         _loops = [];
@@ -516,34 +523,10 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
         }
 
         // A macro of the template, like {{ field('name') }}, runs in the scope of the call.
-        if (calls == 1 && segments.Count == 2 && segments[1] is FunctionCallSegment &&
-            TryGetName(segments[0], out var name))
-        {
-            var normalizedName = NormalizeName(name);
-
-            if (_isInterpreterMode && !_resolvingDeferredCalls)
-            {
-                // Defer until every macro and `from` statement in the template has been seen.
-                _deferredCalls ??= [];
-                var snapshot = _loops.Count == 0 ? Array.Empty<Statement>() : _loops.ToArray();
-                _deferredCalls.Add((normalizedName, snapshot));
-                return;
-            }
-
-            FollowMacroCall(normalizedName);
-            return;
-        }
-
-        // Any other function can be .NET code that receives the TemplateContext.
-        UseAllEnclosingLoops();
-    }
-
-    private void FollowMacroCall(string normalizedName)
-    {
-        if (!_hasUnresolvedWildcardImport &&
-            (_unresolvedImportedMacros is null || !_unresolvedImportedMacros.Contains(normalizedName)) &&
-            _macros is not null &&
-            _macros.TryGetValue(normalizedName, out var macros))
+        if (_macros is not null &&
+            calls == 1 && segments.Count == 2 && segments[1] is FunctionCallSegment &&
+            TryGetName(segments[0], out var name) &&
+            _macros.TryGetValue(NormalizeName(name), out var macros))
         {
             _macrosInProgress ??= [];
             for (var i = 0; i < macros.Count; i++)
@@ -563,33 +546,8 @@ internal sealed class ForLoopUsageAnalysis : AstVisitor
             return;
         }
 
-        // Any other function can be .NET code (or an imported macro) that receives the TemplateContext.
+        // Any other function can be .NET code that receives the TemplateContext, or a macro that isn't known.
         UseAllEnclosingLoops();
-    }
-
-    private void ResolveDeferredCalls()
-    {
-        if (_deferredCalls is null || _deferredCalls.Count == 0)
-        {
-            return;
-        }
-
-        _resolvingDeferredCalls = true;
-
-        for (var i = 0; i < _deferredCalls.Count; i++)
-        {
-            var (name, loops) = _deferredCalls[i];
-            _loops.Clear();
-            for (var j = 0; j < loops.Length; j++)
-            {
-                _loops.Add(loops[j]);
-            }
-
-            FollowMacroCall(name);
-        }
-
-        _loops.Clear();
-        _resolvingDeferredCalls = false;
     }
 
     private void UseAllEnclosingLoops()
