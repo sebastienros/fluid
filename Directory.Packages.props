@@ -49,7 +49,7 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
     <PackageVersion Include="DotLiquid" Version="2.3.260" />
     <PackageVersion Include="Liquid.NET" Version="0.10.0" />
-    <PackageVersion Include="Scriban" Version="7.6.1" />
+    <PackageVersion Include="Scriban" Version="7.7.0" />
     <PackageVersion Include="Handlebars.Net" Version="2.5.0" />
     <PackageVersion Include="Lissic" Version="0.4.0" />
     <PackageVersion Include="RazorSlices" Version="0.12.2" />
