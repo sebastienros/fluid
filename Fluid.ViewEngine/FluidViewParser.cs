@@ -119,10 +119,42 @@ public class FluidViewParser : FluidParser
                     }
                 }
 
-                await renderer.RenderPartialAsync(output, relativePartialPath, context);
+                // Like with the render tag, the interrupts pending in the view don't reach the partial and those of the
+                // partial don't leave it.
+                var viewInterrupts = TakePendingInterrupts(context);
+
+                try
+                {
+                    await renderer.RenderPartialAsync(output, relativePartialPath, context);
+                }
+                finally
+                {
+                    TakePendingInterrupts(context);
+
+                    while (viewInterrupts is { Count: > 0 })
+                    {
+                        context.PushInterrupt(viewInterrupts.Pop());
+                    }
+                }
             }
 
             return Completion.Normal;
         });
+    }
+
+    /// <summary>
+    /// Removes the pending interrupts from the context.
+    /// </summary>
+    /// <returns>The interrupts, the first one to restore on top, or <c>null</c> when there is none.</returns>
+    private static Stack<Completion> TakePendingInterrupts(TemplateContext context)
+    {
+        Stack<Completion> interrupts = null;
+
+        while (context.HasPendingInterrupts)
+        {
+            (interrupts ??= new Stack<Completion>()).Push(context.PopInterrupt());
+        }
+
+        return interrupts;
     }
 }

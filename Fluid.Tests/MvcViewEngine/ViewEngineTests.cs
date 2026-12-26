@@ -175,6 +175,39 @@ public class ViewEngineTests
         Assert.Equal("1[Partial]|2[Partial]|", sw.ToString());
     }
 
+    [Theory]
+    [InlineData("break")]
+    [InlineData("continue")]
+    public async Task PendingInterruptsOfAPartialShouldNotReachTheView(string tag)
+    {
+        // An include over an array stacks an interrupt per item that reaches one, and only the last is its completion.
+        _mockFileProvider.Add("Partials/Interrupt.liquid", "x{% " + tag + " %}");
+        _mockFileProvider.Add("Partials/Item.liquid", "{% assign items = 'a,b,c' | split: ',' %}{% include 'Interrupt' for items %}skipped");
+        _mockFileProvider.Add("Views/Index.liquid", "{% partial 'Item' %}|{% for i in (1..3) %}[{{ i }}]{% endfor %}");
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext(_options.TemplateOptions));
+
+        Assert.Equal("xxx|[1][2][3]", sw.ToString());
+    }
+
+    // The expected results are the ones of the render tag in the Liquid gem.
+    [Theory]
+    [InlineData("{% for j in (1..4) %}{% partial 'Loop' %}{% include 'Interrupt' for items %}{% endfor %}|", "<123>xxx<123><123><123>xxx")]
+    [InlineData("{% for j in (1..4) %}{% partial 'Loop' %}{% for i in (1..1) %}{% include 'Interrupt' for items %}{% endfor %}{% endfor %}|", "<123>xxx<123><123>xxx<123>|")]
+    public async Task PendingInterruptsOfTheViewShouldNotReachThePartial(string source, string expected)
+    {
+        // The iterations that start with a pending interrupt still render their first tag, which is the partial.
+        _mockFileProvider.Add("Partials/Interrupt.liquid", "x{% continue %}");
+        _mockFileProvider.Add("Partials/Loop.liquid", "<{% for i in (1..3) %}{{ i }}{% endfor %}>");
+        _mockFileProvider.Add("Views/Index.liquid", "{% assign items = 'a,b,c' | split: ',' %}" + source);
+
+        var sw = new StringWriter();
+        await Renderer.RenderViewAsync(sw, "Index.liquid", new TemplateContext(_options.TemplateOptions));
+
+        Assert.Equal(expected, sw.ToString());
+    }
+
     [Fact]
     public async Task ShouldIncludePartialsUsingSpecifiFileProvider()
     {
