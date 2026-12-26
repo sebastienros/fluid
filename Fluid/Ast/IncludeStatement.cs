@@ -122,12 +122,22 @@ public sealed class IncludeStatement : Statement, ISourceable
             return new ValueTask<FluidValue>(value.IsNil() ? NilValue.Instance : value);
         }
 
-        return FromModelAsync(context.Model.GetValueAsync(name, context));
+        return FromModelAsync(name, context);
 
-        static async ValueTask<FluidValue> FromModelAsync(ValueTask<FluidValue> task)
+        static async ValueTask<FluidValue> FromModelAsync(string name, TemplateContext context)
         {
-            var value = await task;
-            return value.IsNil() ? NilValue.Instance : value;
+            // Otherwise a model that doesn't have the member throws with StrictVariables, or calls the Undefined delegate.
+            context.IgnoresUndefinedMembers = true;
+
+            try
+            {
+                var value = await context.Model.GetValueAsync(name, context);
+                return value.IsNil() ? NilValue.Instance : value;
+            }
+            finally
+            {
+                context.IgnoresUndefinedMembers = false;
+            }
         }
     }
 

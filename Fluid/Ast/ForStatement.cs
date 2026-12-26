@@ -1115,7 +1115,8 @@ public sealed class ForStatement : TagStatement, ISourceable
             if (Else != null)
             {
                 var elseStmt = context.GetStatementMethodName(Else);
-                context.WriteLine($"await {elseStmt}({context.WriterName}, {context.EncoderName}, {context.ContextName});");
+                context.WriteLine($"var elseCompletion = await {elseStmt}({context.WriterName}, {context.EncoderName}, {context.ContextName});");
+                context.WriteLine("if (elseCompletion != Completion.Normal) return elseCompletion;");
             }
             context.WriteLine($"return {context.ContextName}.HasPendingInterrupts ? {context.ContextName}.PopInterrupt() : Completion.Normal;");
         }

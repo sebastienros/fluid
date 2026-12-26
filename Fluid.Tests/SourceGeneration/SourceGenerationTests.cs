@@ -63,6 +63,11 @@ public class SourceGenerationTests
     [InlineData("a{% break %}b", "a")]
     [InlineData("a{% continue %}b", "a")]
     [InlineData("a{% if true %}{% break %}{% endif %}b{{ 'c' }}", "a")]
+    // An else branch flows a break or continue to the outer loop, a loop's too since it has no iteration to stop.
+    [InlineData("{% for i in (1..3) %}{{ i }}{% for j in empty %}{% else %}{% break %}{% endfor %}x{% endfor %}y", "1y")]
+    [InlineData("{% for i in (1..3) %}{{ i }}{% for j in empty %}{% else %}{% continue %}{% endfor %}x{% endfor %}y", "123y")]
+    [InlineData("{% for i in (1..3) %}{{ i }}{% unless true %}{% else %}{% break %}{% endunless %}x{% endfor %}y", "1y")]
+    [InlineData("{% for i in (1..3) %}{{ i }}{% unless i == 2 %}{% else %}{% continue %}{% endunless %}x{% endfor %}y", "1x23xy")]
     [InlineData("{% if true %} {% increment a %} {% endif %}", " 0 ")]
     // Like Liquid, a loop whose body and else branch only contain whitespace, comments or assignments is blank.
     [InlineData("[{% for i in (1..3) %}\n  {% assign x = i %}\n{% endfor %}]", "[]")]
