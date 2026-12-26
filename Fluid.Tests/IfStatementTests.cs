@@ -212,6 +212,54 @@ public class IfStatementTests
     }
 
     [Fact]
+    public async Task AsyncConditionStripsTheWhitespaceOfABlankBlock()
+    {
+        var template = new FluidParser().Parse("[{% if m.yes %} {% assign x = 1 %} {% assign y = m.yes %} {% endif %}{{ x }}{{ y }}]");
+
+        var options = new TemplateOptionsBuilder()
+            .ConfigureMemberAccess(strategy => strategy.Register<object, bool>("yes", async (obj, name) => { await Task.Delay(1); return true; }))
+            .Build();
+
+        Assert.Equal("[1true]", await template.RenderAsync(new TemplateContext(options).SetValue("m", new object())));
+    }
+
+    // The expected results are the ones of the Liquid gem. `m.yes` and `m.no` complete asynchronously, `yes` and `no` don't.
+    [Theory]
+    [InlineData("{% if m.yes %} {% assign y = m.yes %} {% assign z = 1 %} {% endif %}", "[true]")]
+    [InlineData("{% if yes %} {% assign y = m.yes %} {% assign z = 1 %} {% endif %}", "[true]")]
+    [InlineData("{% if m.no %} {% else %} {% assign y = m.yes %} {% assign z = 1 %} {% endif %}", "[true]")]
+    [InlineData("{% if no %} {% else %} {% assign y = m.yes %} {% assign z = 1 %} {% endif %}", "[true]")]
+    [InlineData("{% if m.no %} {% elsif m.yes %} {% assign y = m.yes %} {% assign z = 1 %} {% endif %}", "[true]")]
+    [InlineData("{% if no %} {% elsif yes %} {% assign y = m.yes %} {% assign z = 1 %} {% endif %}", "[true]")]
+    [InlineData("{% unless m.no %} {% assign y = m.yes %} {% assign z = 1 %} {% endunless %}", "[true]")]
+    [InlineData("{% unless yes %} {% else %} {% assign y = m.yes %} {% assign z = 1 %} {% endunless %}", "[true]")]
+    [InlineData("{% unless yes %} {% elsif yes %} {% assign y = m.yes %} {% assign z = 1 %} {% endunless %}", "[true]")]
+    [InlineData("{% for i in (1..2) %} {% assign y = m.yes %} {% assign z = 1 %} {% endfor %}", "[true]")]
+    [InlineData("{% for i in empty %} {% else %} {% assign y = m.yes %} {% assign z = 1 %} {% endfor %}", "[true]")]
+    [InlineData("{% case m.yes %}{% when true %} {% assign y = m.yes %} {% assign z = 1 %} {% endcase %}", "[true]")]
+    [InlineData("{% case m.no %}{% when true %} {% else %} {% assign y = m.yes %} {% assign z = 1 %} {% endcase %}", "[true]")]
+    // Another branch is not blank, so the whitespace is kept
+    [InlineData("{% if m.yes %} {% assign y = m.yes %} {% else %} x {% endif %}", "[  true]")]
+    [InlineData("{% if no %} x {% else %} {% assign y = m.yes %} {% endif %}", "[  true]")]
+    [InlineData("{% if no %} x {% elsif yes %} {% assign y = m.yes %} {% endif %}", "[  true]")]
+    public async Task AsyncBlankBlockStripsItsWhitespace(string block, string expected)
+    {
+        var template = new FluidParser().Parse($"[{block}{{{{ y }}}}]");
+
+        var options = new TemplateOptionsBuilder()
+            .ConfigureMemberAccess(strategy =>
+            {
+                strategy.Register<object, bool>("yes", async (obj, name) => { await Task.Delay(1); return true; });
+                strategy.Register<object, bool>("no", async (obj, name) => { await Task.Delay(1); return false; });
+            })
+            .Build();
+
+        var context = new TemplateContext(options).SetValue("m", new object()).SetValue("yes", true).SetValue("no", false);
+
+        Assert.Equal(expected, await template.RenderAsync(context));
+    }
+
+    [Fact]
     public async Task IfExecutesAssignInElseBranchWhenWhitespaceOrCommentOnly()
     {
         var e = new IfStatement(
