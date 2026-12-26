@@ -324,6 +324,18 @@ public class TemplateContext
     public FluidValue Model { get; } = NilValue.Instance;
 
     /// <summary>
+    /// Gets or sets whether a <c>self</c> object was created, which a variable can hold: reading its members reads the
+    /// variables of any loop.
+    /// </summary>
+    internal bool HasSelfObject { get; set; }
+
+    /// <summary>
+    /// Gets whether every loop keeps its <c>forloop</c> variable, because of something that can read it and isn't visible
+    /// in the template the loop is in.
+    /// </summary>
+    internal bool KeepsForLoop => HasSelfObject || Options.ReplacesBuiltInFilter;
+
+    /// <summary>
     /// Gets or sets the delegate to execute when a Capture tag has been evaluated.
     /// </summary>
     public TemplateOptions.CapturedDelegate Captured { get; set; }

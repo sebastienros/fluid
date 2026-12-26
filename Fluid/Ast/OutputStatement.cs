@@ -15,6 +15,29 @@ public sealed class OutputStatement : Statement, ISynchronousSourceable
 
     public IReadOnlyList<FilterExpression> Filters { get; }
 
+    internal ValueTask WriteOutputAsync(IFluidOutput output, TextEncoder encoder, TemplateContext context)
+    {
+        static async ValueTask Awaited(
+            ValueTask<FluidValue> t,
+            IFluidOutput o,
+            TextEncoder enc,
+            TemplateContext ctx)
+        {
+            var value = await t;
+            await value.WriteToAsync(o, enc, ctx);
+        }
+
+        context.IncrementSteps();
+
+        var task = Expression.EvaluateAsync(context);
+        if (task.IsCompletedSuccessfully)
+        {
+            return task.Result.WriteToAsync(output, encoder, context);
+        }
+
+        return Awaited(task, output, encoder, context);
+    }
+
     public override ValueTask<Completion> WriteToAsync(IFluidOutput output, TextEncoder encoder, TemplateContext context)
     {
         static async ValueTask<Completion> Awaited(
