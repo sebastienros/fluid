@@ -1,0 +1,5 @@
+{%- for section in nav %}
+<a href="{{ section.href }}"{% if section.open and url != "/fluid/benchmarks/index.html" %} aria-current="true"{% endif %}>{{ section.label }}</a>
+{%- endfor %}
+<a href="{{ meta.base }}benchmarks/"{% if url == "/fluid/benchmarks/index.html" %} aria-current="page"{% endif %}>Benchmarks</a>
+<a href="{{ meta.base }}playground/"{% if url == "/fluid/playground/index.html" %} aria-current="page"{% endif %}>Playground</a>

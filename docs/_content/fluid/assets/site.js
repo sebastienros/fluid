@@ -17,17 +17,26 @@ document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => {
 // Mobile navigation
 
 const menu = document.querySelector("[data-menu]");
+const sidebar = document.getElementById("sidebar");
+function setNavOpen(open) {
+  document.body.classList.toggle("nav-open", open);
+  menu?.setAttribute("aria-expanded", String(open));
+}
 menu?.addEventListener("click", () => {
-  const open = document.body.classList.toggle("nav-open");
-  menu.setAttribute("aria-expanded", String(open));
+  setNavOpen(!document.body.classList.contains("nav-open"));
 });
 document.addEventListener("click", (event) => {
   if (document.body.classList.contains("nav-open") && !event.target.closest(".sidebar, [data-menu]")) {
-    document.body.classList.remove("nav-open");
-    menu?.setAttribute("aria-expanded", "false");
+    setNavOpen(false);
   }
 });
-document.querySelector(".sidebar [aria-current='page']")?.scrollIntoView({ block: "center" });
+sidebar?.addEventListener("click", (event) => {
+  if (event.target.closest("a")) setNavOpen(false);
+});
+matchMedia("(min-width: 961px)").addEventListener("change", (event) => {
+  if (event.matches) setNavOpen(false);
+});
+document.querySelector(".sidebar__nav [aria-current='page']")?.scrollIntoView({ block: "center" });
 
 // Tabs: the shortcode writes one section per tab, this turns them into a tab list. The choice is remembered by label.
 
@@ -125,6 +134,7 @@ let searchLoaded = false;
 
 async function openSearch() {
   if (!dialog) return;
+  setNavOpen(false);
   if (!searchLoaded) {
     searchLoaded = true;
     const base = document.querySelector("[data-pagefind-ui]").dataset.base;
@@ -151,6 +161,11 @@ async function openSearch() {
 document.querySelector("[data-search-open]")?.addEventListener("click", openSearch);
 dialog?.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && document.body.classList.contains("nav-open")) {
+    setNavOpen(false);
+    menu?.focus();
+    return;
+  }
   const typing = event.target.closest?.("input, textarea, [contenteditable]");
   if (!typing && (event.key === "/" || (event.key === "k" && (event.metaKey || event.ctrlKey)))) {
     event.preventDefault();
