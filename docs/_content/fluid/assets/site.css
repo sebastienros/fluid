@@ -216,6 +216,7 @@ kbd {
   border-right: 1px solid var(--line);
   scrollbar-width: thin;
 }
+
 .sidebar--mobile, .sidebar__sections { display: none; }
 
 .sidebar__section {
