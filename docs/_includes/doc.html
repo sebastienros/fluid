@@ -10,9 +10,14 @@ layout: base.html
 {%- assign source = clean_url | remove_first: "/" | remove_last: "/" | append: ".md" -%}
 {%- if meta.index_pages contains clean_url -%}{%- assign source = clean_url | remove_first: "/" | append: "index.md" -%}{%- endif -%}
 <div class="doc-shell">
-  <aside class="sidebar" id="sidebar" aria-label="{{ section.label | default: 'Documentation' }}">
-    <nav class="sidebar__nav">
-      <p class="sidebar__section">{{ section.label | default: "Documentation" }}</p>
+  <aside class="sidebar{% unless section %} sidebar--mobile{% endunless %}" id="sidebar" aria-label="{{ section.label | default: 'Navigation' }}">
+    <nav class="sidebar__sections" aria-label="Sections">
+      <p class="sidebar__section">Sections</p>
+      {% include "nav-links.html" %}
+    </nav>
+    {%- if section %}
+    <nav class="sidebar__nav" aria-label="{{ section.label }}">
+      <p class="sidebar__section">{{ section.label }}</p>
       {%- for group in section.items %}
       {%- if group.items %}
       <details class="sidebar__group"{% unless group.collapsed and group.open != true %} open{% endunless %}>
@@ -28,6 +33,7 @@ layout: base.html
       {%- endif %}
       {%- endfor %}
     </nav>
+    {%- endif %}
   </aside>
   <main class="doc" id="main">
     <article class="doc__article" data-pagefind-body>
