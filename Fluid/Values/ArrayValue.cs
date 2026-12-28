@@ -228,7 +228,9 @@ public sealed class ArrayValue : FluidValue, IFluidArray
         var builder = new ValueStringBuilder(stackalloc char[256]);
         for (var i = 0; i < count; i++)
         {
-            builder.Append(values[i].ToStringValue(context));
+            var value = values[i].ToStringValue(context);
+            context?.EnsureOutputSize((long)builder.Length + (value?.Length ?? 0));
+            builder.Append(value);
         }
 
         return builder.ToString();

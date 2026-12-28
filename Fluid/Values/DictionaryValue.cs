@@ -181,6 +181,7 @@ public sealed class DictionaryValue : FluidValue
 
         var builder = new StringBuilder();
         AppendInspected(builder, context);
+        context?.EnsureOutputSize(builder.Length);
         return builder.ToString();
     }
 

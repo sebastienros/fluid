@@ -82,6 +82,13 @@ public static class MoneyFilters
             return StringValue.Empty;
         }
 
+        var result = Format(input, arguments, context, style);
+        context.EnsureOutputSize(result.Length);
+        return StringValue.Create(result);
+    }
+
+    private static string Format(FluidValue input, FilterArguments arguments, TemplateContext context, MoneyStyle style)
+    {
         var options = context.MoneyOptions ?? TemplateOptions.Default.MoneyOptions;
         var culture = context.CultureInfo ?? CultureInfo.InvariantCulture;
 
@@ -99,18 +106,18 @@ public static class MoneyFilters
         {
             case MoneyStyle.WithoutCurrency:
                 // The amount is rendered on its own, the configured formats always contain a currency symbol.
-                return StringValue.Create(Round(amount, currency.DecimalDigits).ToString("N", numberFormat));
+                return Round(amount, currency.DecimalDigits).ToString("N", numberFormat);
 
             case MoneyStyle.WithoutTrailingZeros:
                 var rounded = Round(amount, currency.DecimalDigits);
                 var noDecimals = rounded % 1M == 0M;
-                return StringValue.Create(FormatAmount(rounded, currency, numberFormat, options.ParsedMoneyFormat, noDecimals));
+                return FormatAmount(rounded, currency, numberFormat, options.ParsedMoneyFormat, noDecimals);
 
             case MoneyStyle.WithCurrency:
-                return StringValue.Create(FormatWithCurrency(amount, currency, numberFormat, options));
+                return FormatWithCurrency(amount, currency, numberFormat, options);
 
             default:
-                return StringValue.Create(FormatAmount(amount, currency, numberFormat, options.ParsedMoneyFormat, noDecimals: false));
+                return FormatAmount(amount, currency, numberFormat, options.ParsedMoneyFormat, noDecimals: false);
         }
     }
 

@@ -173,7 +173,7 @@ public static class StringFilters
         }
 
         // Like Ruby's String#capitalize: the first character in title case, the rest in lower case.
-        return CreateCaseValue(LiquidCase.Capitalize(source, context.CultureInfo), input, source, CodePoints.Width(source, 0), LiquidCase.ToLower, context.CultureInfo);
+        return CreateCaseValue(context.EnsureOutputSize(LiquidCase.Capitalize(source, context.CultureInfo), source), input, source, CodePoints.Width(source, 0), LiquidCase.ToLower, context.CultureInfo);
     }
 
     public static ValueTask<FluidValue> Downcase(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -181,7 +181,8 @@ public static class StringFilters
         LiquidException.ThrowFilterArgumentsCount("downcase", expected: 0, arguments);
 
         var source = input.ToStringValue(context);
-        return CreateCaseValue(LiquidCase.ToLower(source, context.CultureInfo), input, source, 0, LiquidCase.ToLower, context.CultureInfo);
+
+        return CreateCaseValue(context.EnsureOutputSize(LiquidCase.ToLower(source, context.CultureInfo), source), input, source, 0, LiquidCase.ToLower, context.CultureInfo);
     }
 
     public static ValueTask<FluidValue> LStrip(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -306,7 +307,7 @@ public static class StringFilters
         {
             var builder = new StringBuilder(value.Length + insert.Length);
             builder.Append(value, 0, index);
-            AppendReplacement(builder, insert, value, index, remove.Length);
+            AppendReplacement(builder, insert, value, index, remove.Length, context);
             var insertedLength = builder.Length - index;
             builder.Append(value, index + remove.Length, value.Length - index - remove.Length);
             context.EnsureOutputSize(builder.Length);
@@ -435,7 +436,7 @@ public static class StringFilters
             for (var position = 0; ; )
             {
                 var start = builder.Length;
-                AppendReplacement(builder, newValue, value, position, 0);
+                AppendReplacement(builder, newValue, value, position, 0, context);
                 if (mixed)
                 {
                     ranges.AddEncoded(builder.Length - start);
@@ -468,17 +469,30 @@ public static class StringFilters
         {
             builder.Append(value, last, index - last);
             var start = builder.Length;
-            AppendReplacement(builder, newValue, value, index, oldValue.Length);
+            AppendReplacement(builder, newValue, value, index, oldValue.Length, context);
             if (mixed)
             {
                 ranges.Add(input, last, index - last);
                 ranges.AddEncoded(builder.Length - start);
             }
 
-            context.EnsureOutputSize((long)builder.Length + value.Length - index - oldValue.Length);
+            // The rest of the source isn't counted, since the next replacements can make it shorter.
+            context.EnsureOutputSize(builder.Length);
             last = index + oldValue.Length;
         }
 
+        if (last == 0)
+        {
+            // Nothing was replaced: the text is encoded like the input is.
+            if (mixed)
+            {
+                ranges.Add(input, 0, value.Length);
+            }
+
+            return value;
+        }
+
+        context.EnsureOutputSize((long)builder.Length + value.Length - last);
         builder.Append(value, last, value.Length - last);
         if (mixed)
         {
@@ -494,7 +508,7 @@ public static class StringFilters
     /// <c>\`</c> and <c>\'</c> the text before and after it, and <c>\1</c> to <c>\9</c> groups, which a plain
     /// string pattern doesn't have.
     /// </summary>
-    private static void AppendReplacement(StringBuilder builder, string replacement, string source, int index, int length)
+    private static void AppendReplacement(StringBuilder builder, string replacement, string source, int index, int length, TemplateContext context)
     {
         for (var i = 0; i < replacement.Length; i++)
         {
@@ -505,6 +519,9 @@ public static class StringFilters
                 builder.Append(c);
                 continue;
             }
+
+            // Each reference can copy the whole source, so the size is checked before the next one.
+            context.EnsureOutputSize(builder.Length);
 
             var next = replacement[++i];
             switch (next)
@@ -1113,6 +1130,7 @@ public static class StringFilters
         LiquidException.ThrowFilterArgumentsCount("upcase", expected: 0, arguments);
 
         var source = input.ToStringValue(context);
-        return CreateCaseValue(LiquidCase.ToUpper(source, context.CultureInfo), input, source, 0, LiquidCase.ToUpper, context.CultureInfo);
+
+        return CreateCaseValue(context.EnsureOutputSize(LiquidCase.ToUpper(source, context.CultureInfo), source), input, source, 0, LiquidCase.ToUpper, context.CultureInfo);
     }
 }

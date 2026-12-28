@@ -252,6 +252,9 @@ internal static class Strftime
 
                 break;
             }
+
+            // The width of a conversion can be much longer than its format: %1024d.
+            context.EnsureOutputSize(result.Length);
         }
     }
 

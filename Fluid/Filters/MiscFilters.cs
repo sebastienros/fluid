@@ -53,7 +53,9 @@ public static class MiscFilters
     {
         LiquidException.ThrowFilterArgumentsCount("handleize", expected: 0, arguments);
 
-        return StringValue.Create(ShopifyHandle.Create(input.ToStringValue(context)));
+        var value = input.ToStringValue(context);
+
+        return StringValue.Create(context.EnsureOutputSize(ShopifyHandle.Create(value), value));
     }
 
     public static ValueTask<FluidValue> Default(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -147,7 +149,9 @@ public static class MiscFilters
             return NilValue.Instance;
         }
 
-        return StringValue.Create(UrlEncode(input.ToStringValue(context)));
+        var value = input.ToStringValue(context);
+
+        return StringValue.Create(context.EnsureOutputSize(UrlEncode(value), value));
     }
 
     /// <summary>
@@ -437,14 +441,18 @@ public static class MiscFilters
             return NilValue.Instance;
         }
 
-        return StringValue.Create(EscapeHtml(input.ToStringValue(context), once: false), encode: false);
+        var value = input.ToStringValue(context);
+
+        return StringValue.Create(context.EnsureOutputSize(EscapeHtml(value, once: false), value), encode: false);
     }
 
     public static ValueTask<FluidValue> EscapeOnce(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
         LiquidException.ThrowFilterArgumentsCount("escape", expected: 0, arguments);
 
-        return StringValue.Create(EscapeHtml(input.ToStringValue(context), once: true), encode: false);
+        var value = input.ToStringValue(context);
+
+        return StringValue.Create(context.EnsureOutputSize(EscapeHtml(value, once: true), value), encode: false);
     }
 
     // Like Liquid (CGI.escapeHTML), only & < > " and ' are escaped; other characters, such as
@@ -595,6 +603,7 @@ public static class MiscFilters
         var result = new ValueStringBuilder(stackalloc char[128]);
 
         Strftime.Format(value, zone, format, context, ref result);
+        context.EnsureOutputSize(result.Length);
 
         return StringValue.Create(result.ToString());
     }
@@ -622,7 +631,10 @@ public static class MiscFilters
             culture = GetSpecificCulture(arguments.At(1).ToStringValue(context)) ?? context.CultureInfo;
         }
 
-        return StringValue.Create(value.ToString(format, culture));
+        var result = value.ToString(format, culture);
+        context.EnsureOutputSize(result.Length);
+
+        return StringValue.Create(result);
     }
 
     public static ValueTask<FluidValue> Json(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -632,6 +644,7 @@ public static class MiscFilters
 
         // Cast to FluidValue to ensure the converter from the base class is used
         var json = JsonSerializer.Serialize<FluidValue>(serializableValue, context.JsonSerializerOptions);
+        context.EnsureOutputSize(json.Length);
         return StringValue.Create(json);
     }
 
@@ -651,7 +664,12 @@ public static class MiscFilters
             culture = GetSpecificCulture(arguments.At(1).ToStringValue(context)) ?? context.CultureInfo;
         }
 
-        return StringValue.Create(input.ToNumberValue(context).ToString(format, culture));
+        EnsurePrecision(format, context);
+
+        var result = input.ToNumberValue(context).ToString(format, culture);
+        context.EnsureOutputSize(result.Length);
+
+        return StringValue.Create(result);
     }
 
     public static ValueTask<FluidValue> FormatString(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -672,7 +690,78 @@ public static class MiscFilters
 
         var parameters = arguments.ValuesToObjectArray(context);
 
-        return StringValue.Create(string.Format(culture, format, parameters));
+        if (context.MaxOutputSize <= 0)
+        {
+            return StringValue.Create(string.Format(culture, format, parameters));
+        }
+
+        // An alignment ({0,100000}) or a repeated item can make the result much longer than the format. The builder
+        // throws before it grows beyond its maximum capacity.
+        var formatter = new LimitedFormatter(culture, context);
+        var builder = new StringBuilder(0, context.MaxOutputSize);
+
+        try
+        {
+            builder.AppendFormat(formatter, format, parameters);
+        }
+        catch (ArgumentOutOfRangeException) when (!formatter.IsFormatting)
+        {
+            ExceptionHelper.ThrowMaximumOutputSizeException(context.MaxOutputSize);
+        }
+
+        context.EnsureOutputSize(builder.Length);
+
+        return StringValue.Create(builder.ToString());
+    }
+
+    /// <summary>
+    /// Formats the arguments of a composite format with a culture, after checking the precision of their formats.
+    /// </summary>
+    private sealed class LimitedFormatter(CultureInfo culture, TemplateContext context) : IFormatProvider, ICustomFormatter
+    {
+        /// <summary>
+        /// Whether an argument is being formatted, to tell its exceptions from the ones of the builder.
+        /// </summary>
+        public bool IsFormatting { get; private set; }
+
+        public object GetFormat(Type formatType) => formatType == typeof(ICustomFormatter) ? this : culture.GetFormat(formatType);
+
+        public string Format(string format, object arg, IFormatProvider formatProvider)
+        {
+            EnsurePrecision(format, context);
+
+            IsFormatting = true;
+            var result = arg is IFormattable formattable ? formattable.ToString(format, culture) : arg?.ToString();
+            IsFormatting = false;
+
+            return result ?? "";
+        }
+    }
+
+    // A standard numeric format is a letter and a precision, which the result is as long as: F100000 is 100,000 decimal
+    // places. A custom format can't make a number much longer than itself. The exact length of the result is checked too,
+    // so a precision of one or two digits is ignored: G29 doesn't pad a decimal.
+    private static void EnsurePrecision(string format, TemplateContext context)
+    {
+        if (format is null || format.Length <= 3 || format[0] is not ((>= 'a' and <= 'z') or (>= 'A' and <= 'Z')))
+        {
+            return;
+        }
+
+        var precision = 0L;
+
+        // .NET ignores what follows a null character.
+        for (var i = 1; i < format.Length && format[i] != '\0'; i++)
+        {
+            if (format[i] is < '0' or > '9')
+            {
+                return;
+            }
+
+            precision = Math.Min(precision * 10 + (format[i] - '0'), int.MaxValue);
+        }
+
+        context.EnsureOutputSize(precision);
     }
 
     // CreateSpecificCulture returns a new instance on every call, which then rebuilds its NumberFormatInfo and

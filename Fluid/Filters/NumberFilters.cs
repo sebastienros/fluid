@@ -31,7 +31,7 @@ public static class NumberFilters
         if (input is BigNumberValue big)
         {
             return big.IsIntegral
-                ? BigNumberValue.Create(BigInteger.Abs(big.ToBigInteger()))
+                ? BigNumberValue.Create(BigInteger.Abs(big.ToBigInteger()), context)
                 : BigNumberValue.CreateFloat(Math.Abs(big.DoubleValue));
         }
 
@@ -84,7 +84,7 @@ public static class NumberFilters
 
         if (input is BigNumberValue big)
         {
-            return ToInteger(big);
+            return ToInteger(big, context);
         }
 
         return NumberValue.Create(decimal.Ceiling(input.ToNumberValue(context)));
@@ -149,7 +149,7 @@ public static class NumberFilters
 
         if (input is BigNumberValue big)
         {
-            return ToInteger(big);
+            return ToInteger(big, context);
         }
 
         return NumberValue.Create(decimal.Floor(input.ToNumberValue(context)));
@@ -255,10 +255,10 @@ public static class NumberFilters
             // fraction, but Liquid makes it an integer when there are no decimal places.
             if (digits < 0)
             {
-                return RoundToPowerOfTen(big.ToBigInteger(), -(long)digits);
+                return RoundToPowerOfTen(big.ToBigInteger(), -(long)digits, context);
             }
 
-            return big.IsIntegral || digits > 0 ? big : ToInteger(big);
+            return big.IsIntegral || digits > 0 ? big : ToInteger(big, context);
         }
 
         var value = input.ToNumberValue(context);
@@ -288,7 +288,7 @@ public static class NumberFilters
             catch (OverflowException)
             {
                 // Rounded up beyond the largest decimal, which only an integer can be: 79228162514264337593543950335 | round: -1.
-                return RoundToPowerOfTen(new BigInteger(decimal.Truncate(value)), -digits);
+                return RoundToPowerOfTen(new BigInteger(decimal.Truncate(value)), -digits, context);
             }
         }
 
@@ -339,7 +339,7 @@ public static class NumberFilters
     {
         if (TryGetInteger(left, context, out var a) && TryGetInteger(right, context, out var b))
         {
-            return BigNumberValue.Create(integers(a, b));
+            return BigNumberValue.Create(integers(a, b), context);
         }
 
         return BigNumberValue.CreateFloat(floats(ToDouble(left, context), ToDouble(right, context)));
@@ -372,9 +372,9 @@ public static class NumberFilters
     }
 
     // Like Ruby's Float#to_i, a float this large is already a whole number, and Infinity is an error.
-    private static FluidValue ToInteger(BigNumberValue value)
+    private static FluidValue ToInteger(BigNumberValue value, TemplateContext context)
     {
-        return value.IsIntegral ? value : BigNumberValue.Create(value.ToBigInteger());
+        return value.IsIntegral ? value : BigNumberValue.Create(value.ToBigInteger(), context);
     }
 
     // Like Ruby's Integer#/, which rounds down: -7 / 2 is -4.
@@ -398,7 +398,7 @@ public static class NumberFilters
     }
 
     // Like Ruby's Integer#round with negative digits, which rounds halves away from zero: 15 rounded to -1 is 20.
-    private static FluidValue RoundToPowerOfTen(BigInteger value, long exponent)
+    private static FluidValue RoundToPowerOfTen(BigInteger value, long exponent, TemplateContext context)
     {
         // A power of ten with more digits than the value is more than twice as large: the result is 0.
         if (exponent > BigInteger.Abs(value).ToString(CultureInfo.InvariantCulture).Length)
@@ -414,7 +414,7 @@ public static class NumberFilters
             quotient++;
         }
 
-        return BigNumberValue.Create(value.Sign < 0 ? -quotient * factor : quotient * factor);
+        return BigNumberValue.Create(value.Sign < 0 ? -quotient * factor : quotient * factor, context);
     }
 
     public static ValueTask<FluidValue> Random(FluidValue input, FilterArguments arguments, TemplateContext context)

@@ -30,7 +30,7 @@ Independently of this limit, Fluid checks the remaining stack while parsing and 
 
 ### Limiting template execution
 
-A template can inadvertently perform enough work to block the server. `MaxSteps` limits statements, loop iterations, range construction, and built-in collection enumeration. String filters are not counted per character; their cost follows the length of their input, and `MaxOutputSize` bounds what they produce. `MaxOutputSize` limits cumulative rendered output, captured blocks, macro results, and amplified string operations. `MaxCollectionSize` limits ranges and collections materialized by built-in operations.
+A template can inadvertently perform enough work to block the server. `MaxSteps` limits statements, loop iterations, range construction, and built-in collection enumeration. String filters are not counted per character; their cost follows the length of their input, and `MaxOutputSize` bounds what they produce. `MaxOutputSize` limits cumulative rendered output, captured blocks, macro results, and the strings and large integers that the built-in filters create, even when they are assigned and never written. `MaxCollectionSize` limits ranges and collections materialized by built-in operations.
 
 `MaxSteps`, `MaxOutputSize`, and `MaxCollectionSize` are unlimited by default to preserve compatibility. Set all of them when rendering untrusted templates. `TemplateContext.CancellationToken` complements these limits and should also be set.
 
@@ -92,4 +92,4 @@ public static async ValueTask<string> RenderUserTemplateAsync(
 
 When a file provider can return different content for the same path in different tenants or security scopes, set `TemplateSourceInfo.CacheKey` to a stable value that includes that scope. This prevents a cached parsed template from crossing the same boundary enforced by the provider.
 
-`MaxOutputSize` counts UTF-16 characters written through Fluid's output abstraction. If the rendered result is encoded to a response with a separate byte limit, enforce that transport limit as well. Custom filters, values, tags, and output implementations are responsible for enforcing equivalent limits for work they perform outside Fluid's built-in operations.
+`MaxOutputSize` counts UTF-16 characters written through Fluid's output abstraction. A built-in filter that creates a string longer than the limit fails too, even if the string isn't written. A string of the model that is already longer than the limit can still be passed to the filters that don't make it longer, like `strip` or `truncate`. If the rendered result is encoded to a response with a separate byte limit, enforce that transport limit as well. Custom filters, values, tags, and output implementations are responsible for enforcing equivalent limits for work they perform outside Fluid's built-in operations.

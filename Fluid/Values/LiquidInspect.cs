@@ -11,6 +11,9 @@ internal static class LiquidInspect
 {
     public static void Append(StringBuilder builder, FluidValue value, TemplateContext context)
     {
+        // The same value can be repeated in nested collections, so the size is checked before each of them.
+        context?.EnsureOutputSize(builder.Length);
+
         switch (value)
         {
             case StringValue:

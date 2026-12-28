@@ -184,6 +184,20 @@ public class TemplateContext
         }
     }
 
+    /// <summary>
+    /// Ensures that a filter doesn't make a string grow beyond <see cref="MaxOutputSize"/>. A result that isn't longer
+    /// than its source is always allowed, since the strings of the model can be larger than what a template may produce.
+    /// </summary>
+    internal string EnsureOutputSize(string result, string source)
+    {
+        if (source != null && result.Length > source.Length)
+        {
+            EnsureOutputSize(result.Length);
+        }
+
+        return result;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void EnsureCollectionSize(long size)
     {

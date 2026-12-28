@@ -44,6 +44,10 @@ public sealed class FluidValueJsonConverter : JsonConverter<FluidValue>
             context = null;
         }
 
+        // The same value can be repeated in nested arrays, so the size is checked before each of them. A UTF-16 char is
+        // three UTF-8 bytes at most: this is the least the JSON can be, the json filter checks its exact length.
+        context?.EnsureOutputSize((writer.BytesCommitted + writer.BytesPending) / 3);
+
         switch (actualValue.Type)
         {
             case FluidValues.Array:

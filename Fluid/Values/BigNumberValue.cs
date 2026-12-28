@@ -67,15 +67,22 @@ public sealed class BigNumberValue : FluidValue
     /// Creates the number of an integer: a <see cref="BigNumberValue"/> when it is beyond the range of a decimal,
     /// otherwise a <see cref="NumberValue"/>.
     /// </summary>
-    internal static FluidValue Create(BigInteger value)
+    internal static FluidValue Create(BigInteger value, TemplateContext context)
     {
         if (value >= MinDecimal && value <= MaxDecimal)
         {
             return NumberValue.Create((decimal)value);
         }
 
+        // Multiplying a number by itself doubles its digits, and converting them to a string is quadratic: their count,
+        // which is at least the logarithm, is checked before the conversion.
+        context.EnsureOutputSize((long)BigInteger.Log10(BigInteger.Abs(value)));
+
+        var text = value.ToString(CultureInfo.InvariantCulture);
+        context.EnsureOutputSize(text.Length);
+
         // An integer too large for a double is an infinity, like in Ruby's Integer#to_f.
-        return new BigNumberValue(value.ToString(CultureInfo.InvariantCulture), (double)value, isInteger: true);
+        return new BigNumberValue(text, (double)value, isInteger: true);
     }
 
     /// <summary>
