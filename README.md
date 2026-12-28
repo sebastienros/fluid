@@ -495,7 +495,7 @@ This is the home page
 </html>
 ```
 
-A view, a layout or a partial that can't be found throws a `FileNotFoundException`, unless `FluidViewEngineOptions.TemplateNotFound` renders something else (see [Missing views, layouts and partials](https://sebastienros.github.io/fluid/guide/view-engine/#missing-views-layouts-and-partials)).
+A view, a layout or a partial that can't be found throws a `FileNotFoundException`, unless `FluidViewEngineOptions.TemplateNotFound` renders something else (see [Missing views, layouts and partials](https://sebastienros.github.io/fluid/guide/view-engine/#missing-views-layouts-and-partials)). By default, a path that leaves the `Views` folder, like `../appsettings.json`, is not found either.
 
 `Fluid.ViewEngine` provides the same features without MVC, and `MinimalApis.LiquidViews` renders Liquid views from Minimal APIs. See [View engines](https://sebastienros.github.io/fluid/guide/view-engine/).
 
