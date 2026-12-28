@@ -596,6 +596,33 @@ Not encoded: {{ html | raw }
 When using `capture` blocks, the inner content is flagged as 
 pre-encoded and won't be double-encoded if used in a `{{ }}` tag.
 
+### Combining encoded and raw text
+
+`capture`, macros, and the `raw`, `escape` and `escape_once` filters return strings that aren't encoded when they're written. When a string filter combines one of them with its arguments, each part keeps its own encoding: the text of an argument is encoded, unless the argument is marked as not encoded too. This applies to `append`, `prepend`, `replace`, `replace_first`, `replace_last`, `truncate` and `truncatewords`.
+
+#### Source
+```Liquid
+{% assign name = '<Bill>' %}
+{% assign br = '<br>' | raw %}
+
+{{ '<b>{name}</b>' | raw | replace: '{name}', name }}
+{{ name | escape | append: '<br>' }}
+{{ name | escape | append: br }}
+```
+
+#### Result
+```html
+<b>&lt;Bill&gt;</b>
+&lt;Bill&gt;&lt;br&gt;
+&lt;Bill&gt;<br>
+```
+
+- A string literal is encoded like any other value. To use HTML in an argument, store it in a variable with `raw` or `capture` first, as `br` above. Don't use `raw` on the result, since it also applies to the arguments that need to be encoded.
+- The parts are kept when string filters are chained, as in `{{ html | append: name | strip }}`. Any other filter that creates a string from this one, like `join` or a custom filter, returns a string that is entirely encoded.
+- When the input is encoded, the result is entirely encoded, whatever the arguments are.
+
+> From 2.40.0 to 2.41.2 these arguments were written without encoding when the input wasn't encoded.
+
 ### JSON encoding
 
 By default all JSON strings are encoded using the default `JavaScriptEncoder` instance. This can be changed by setting the `TemplateOptions.JavaScriptEncoder` property.
