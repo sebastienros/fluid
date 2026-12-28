@@ -114,14 +114,14 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> Append(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var left = input.ToStringValue();
-            var right = arguments.At(0).ToStringValue();
-            return CreateStringValue(left + right, input, left, left.Length, 0, arguments.At(0), right);
+            var left = input.ToStringValue(context);
+            var right = arguments.At(0).ToStringValue(context);
+            return CreateStringValue(context.EnsureOutputSize(left + right, left), input, left, left.Length, 0, arguments.At(0), right);
         }
 
         public static ValueTask<FluidValue> Capitalize(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             var source = value.ToCharArray();
 
             if (source.Length > 0 && char.IsLetter(source[0]))
@@ -134,28 +134,30 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> Downcase(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             return CreateCaseValue(value.ToLower(context.CultureInfo), input, value);
         }
 
         public static ValueTask<FluidValue> LStrip(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             var trimmed = value.TrimStart();
             return CreateSubstringValue(trimmed, input, value.Length - trimmed.Length);
         }
 
         public static ValueTask<FluidValue> RStrip(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            return CreateSubstringValue(input.ToStringValue().TrimEnd(), input, 0);
+            return CreateSubstringValue(input.ToStringValue(context).TrimEnd(), input, 0);
         }
 
         public static ValueTask<FluidValue> NewLineToBr(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             var result = value
                 .Replace("\r\n", "<br />")
                 .Replace("\n", "<br />");
+
+            context.EnsureOutputSize(result, value);
 
             if (!IsMixed(input))
             {
@@ -179,15 +181,15 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> Prepend(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var left = arguments.At(0).ToStringValue();
-            var right = input.ToStringValue();
-            return CreateStringValue(left + right, input, right, 0, 0, arguments.At(0), left);
+            var left = arguments.At(0).ToStringValue(context);
+            var right = input.ToStringValue(context);
+            return CreateStringValue(context.EnsureOutputSize(left + right, right), input, right, 0, 0, arguments.At(0), left);
         }
 
         public static ValueTask<FluidValue> RemoveFirst(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var remove = arguments.At(0).ToStringValue();
-            var value = input.ToStringValue();
+            var remove = arguments.At(0).ToStringValue(context);
+            var value = input.ToStringValue(context);
 
             var index = value.IndexOf(remove);
 
@@ -201,14 +203,14 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> Remove(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var argument = arguments.At(0).ToStringValue();
+            var argument = arguments.At(0).ToStringValue(context);
 
             if (String.IsNullOrEmpty(argument))
             {
-                return CreateSubstringValue(input.ToStringValue(), input, 0);
+                return CreateSubstringValue(input.ToStringValue(context), input, 0);
             }
 
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             var result = value.Replace(argument, "");
 
             return IsMixed(input)
@@ -218,8 +220,8 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> RemoveLast(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var remove = arguments.At(0).ToStringValue();
-            var value = input.ToStringValue();
+            var remove = arguments.At(0).ToStringValue(context);
+            var value = input.ToStringValue(context);
 
             var index = value.LastIndexOf(remove);
 
@@ -233,13 +235,13 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> ReplaceFirst(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var inputText = input.ToStringValue();
+            var inputText = input.ToStringValue(context);
 #if NET6_0_OR_GREATER
             var value = inputText.AsSpan();
-            var remove = arguments.At(0).ToStringValue().AsSpan();
+            var remove = arguments.At(0).ToStringValue(context).AsSpan();
 #else
             var value = inputText;
-            var remove = arguments.At(0).ToStringValue();
+            var remove = arguments.At(0).ToStringValue(context);
 #endif
             var index = value.IndexOf(remove);
 
@@ -249,21 +251,23 @@ namespace Fluid.Filters
             }
 
             var argument = arguments.At(1);
-            var insert = argument.ToStringValue();
+            var insert = argument.ToStringValue(context);
 #if NET6_0_OR_GREATER
             var concat = string.Concat(value.Slice(0, index), insert, value.Slice(index + remove.Length));
 #else
             var concat = string.Concat(value.Substring(0, index), insert, value.Substring(index + remove.Length));
 #endif
-            return CreateStringValue(concat, input, inputText, index, remove.Length, argument, insert);
+            return CreateStringValue(context.EnsureOutputSize(concat, inputText), input, inputText, index, remove.Length, argument, insert);
         }
 
         public static ValueTask<FluidValue> Replace(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
-            var oldValue = arguments.At(0).ToStringValue();
+            var value = input.ToStringValue(context);
+            var oldValue = arguments.At(0).ToStringValue(context);
             var argument = arguments.At(1);
-            var newValue = argument.ToStringValue();
+            var newValue = argument.ToStringValue(context);
+
+            EnsureReplaceSize(value, oldValue, newValue, context);
 
             // Throws when oldValue is empty.
             var replaced = value.Replace(oldValue, newValue);
@@ -273,15 +277,32 @@ namespace Fluid.Filters
                 : CreateStringValue(replaced, input);
         }
 
+        // Each occurrence can be replaced by a large string, so the size is checked before replacing them.
+        private static void EnsureReplaceSize(string value, string oldValue, string newValue, TemplateContext context)
+        {
+            if (context == null || context.MaxOutputSize <= 0 || string.IsNullOrEmpty(oldValue) || newValue == null || newValue.Length <= oldValue.Length)
+            {
+                return;
+            }
+
+            var size = (long)value.Length;
+
+            for (var index = 0; (index = value.IndexOf(oldValue, index, StringComparison.Ordinal)) >= 0; index += oldValue.Length)
+            {
+                size += newValue.Length - oldValue.Length;
+                context.EnsureOutputSize(size);
+            }
+        }
+
         public static ValueTask<FluidValue> ReplaceLast(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var inputText = input.ToStringValue();
+            var inputText = input.ToStringValue(context);
 #if NET6_0_OR_GREATER
             var value = inputText.AsSpan();
-            var remove = arguments.At(0).ToStringValue().AsSpan();
+            var remove = arguments.At(0).ToStringValue(context).AsSpan();
 #else
             var value = inputText;
-            var remove = arguments.At(0).ToStringValue();
+            var remove = arguments.At(0).ToStringValue(context);
 #endif
             var index = value.LastIndexOf(remove);
 
@@ -291,13 +312,13 @@ namespace Fluid.Filters
             }
 
             var argument = arguments.At(1);
-            var insert = argument.ToStringValue();
+            var insert = argument.ToStringValue(context);
 #if NET6_0_OR_GREATER
             var concat = string.Concat(value.Slice(0, index), insert, value.Slice(index + remove.Length));
 #else
             var concat = string.Concat(value.Substring(0, index), insert, value.Substring(index + remove.Length));
 #endif
-            return CreateStringValue(concat, input, inputText, index, remove.Length, argument, insert);
+            return CreateStringValue(context.EnsureOutputSize(concat, inputText), input, inputText, index, remove.Length, argument, insert);
         }
 
         public static ValueTask<FluidValue> Slice(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -346,7 +367,7 @@ namespace Fluid.Filters
                     return BlankValue.Instance;
                 }
 
-                var sourceString = input.ToStringValue();
+                var sourceString = input.ToStringValue(context);
 
                 var sourceStringLength = sourceString.Length;
 
@@ -368,11 +389,13 @@ namespace Fluid.Filters
         {
             string[] strings;
 
-            var stringInput = input.ToStringValue();
-            var separator = arguments.At(0).ToStringValue();
+            var stringInput = input.ToStringValue(context);
+            var separator = arguments.At(0).ToStringValue(context);
 
             if (separator == "")
             {
+                context?.EnsureCollectionSize(stringInput.Length);
+
                 strings = new string[stringInput.Length];
 
                 for (var i = 0; i < stringInput.Length; i++)
@@ -383,6 +406,7 @@ namespace Fluid.Filters
             else
             {
                 strings = stringInput.Split(separator, StringSplitOptions.RemoveEmptyEntries);
+                context?.EnsureCollectionSize(strings.Length);
             }
 
             var values = new FluidValue[strings.Length];
@@ -396,7 +420,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> Strip(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             var trimmed = value.Trim();
 
             var start = 0;
@@ -410,7 +434,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> StripNewLines(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             var result = value;
 
             if (result.Contains('\r'))
@@ -446,7 +470,7 @@ namespace Fluid.Filters
                 return StringValue.Empty;
             }
 
-            var inputStr = input.ToStringValue();
+            var inputStr = input.ToStringValue(context);
 
             if (inputStr == null)
             {
@@ -461,7 +485,7 @@ namespace Fluid.Filters
             }
 
             var ellipsis = arguments.At(1).Or(Ellipsis);
-            var ellipsisStr = ellipsis.ToStringValue();
+            var ellipsisStr = ellipsis.ToStringValue(context);
 
             var l = Math.Max(0, length - ellipsisStr.Length);
 
@@ -475,7 +499,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> TruncateWords(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var source = input.ToStringValue();
+            var source = input.ToStringValue(context);
 
             // Default value is 15
             // c.f. https://github.com/Shopify/liquid/blob/81f44e36be5f2110c26b6532fd4ccd22edaf59f2/lib/liquid/standardfilters.rb#L233
@@ -487,7 +511,7 @@ namespace Fluid.Filters
             }
 
             var argument = arguments.At(1).Or(Ellipsis);
-            var ellipsis = argument.ToStringValue();
+            var ellipsis = argument.ToStringValue(context);
             var mixed = HasMixedEncoding(input, argument, ellipsis);
             var ranges = new RawRangesBuilder();
 
@@ -521,14 +545,14 @@ namespace Fluid.Filters
                 }
             }
 
-            var truncated = string.Join(" ", chunks);
+            var truncated = context.EnsureOutputSize(string.Join(" ", chunks), source);
 
             return mixed ? ranges.ToValue(truncated) : CreateStringValue(truncated, input);
         }
 
         public static ValueTask<FluidValue> Upcase(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             return CreateCaseValue(value.ToUpper(context.CultureInfo), input, value);
         }
     }

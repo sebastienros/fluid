@@ -8,8 +8,14 @@ namespace Fluid.Ast.BinaryExpressions
         {
         }
 
-        internal override FluidValue Evaluate(FluidValue leftValue, FluidValue rightValue)
+        internal override FluidValue Evaluate(FluidValue leftValue, FluidValue rightValue, TemplateContext context)
         {
+            if (leftValue.Type == FluidValues.String && rightValue.Type == FluidValues.Array)
+            {
+                // Contains() converts the array to a string without the limits of the context.
+                rightValue = new StringValue(rightValue.ToStringValue(context));
+            }
+
             var comparisonResult = leftValue.Contains(rightValue);
             return new BinaryExpressionFluidValue(leftValue, comparisonResult);
         }

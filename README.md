@@ -506,6 +506,28 @@ To prevent this the `TemplateOptions` class defines a default `MaxRecursion = 10
 Template can inadvertently create infinite loop that could block the server by running indefinitely. 
 To prevent this the `TemplateOptions` class defines a default `MaxSteps`. By default this value is not set.
 
+### Limiting the size of strings and arrays
+
+A template can create a very large string in a few steps, for instance by appending a variable to itself in a loop, so `MaxSteps` alone doesn't limit how much memory it uses.
+`TemplateOptions.MaxOutputSize` defines the maximum number of characters that a template can render. It also applies to each captured block, each macro, and each string that a built-in filter creates, even if it is only assigned to a variable. By default this value is not set.
+
+```csharp
+var options = new TemplateOptions
+{
+    MaxSteps = 10_000,
+    MaxOutputSize = 1_000_000,
+    MaxCollectionSize = 10_000
+};
+```
+
+`TemplateOptions.MaxCollectionSize` does the same for arrays: it defines the maximum number of items in a range, like `(1..100)`, and in the arrays created by the `concat`, `split` and `reverse` filters. By default this value is not set either.
+
+Rendering a template that goes over a limit throws an `InvalidOperationException`. The limits can also be changed for a single rendering with the same properties of `TemplateContext`.
+
+- A string or an array of the model that is already larger than the limit can still be used with filters that don't make it larger, like `strip`, `truncate`, `where` or `sort`.
+- Custom filters are responsible for their own results. They can call `TemplateContext.EnsureOutputSize(size)` and `TemplateContext.EnsureCollectionSize(size)` before creating a large string or array.
+- Each string and each array is limited, not the memory used by all of them: a template can still create many strings of the maximum size. To render templates from users you don't trust, use limits that are as low as possible, and a process with a memory limit.
+
 ### Limiting templates nesting
 
 Nested blocks and expressions are parsed and rendered recursively. `FluidParserOptions.MaxRecursionDepth` limits how deeply a template can nest, so that it can't exhaust the stack: nested blocks, nested expressions like parentheses and indexers, and the number of filters or `and`/`or` operators of an expression. Parsing a template that goes deeper fails with `The maximum parser recursion depth of 100 was exceeded`. The default is `FluidParserOptions.DefaultMaxRecursionDepth = 100`, and `0` removes the limit.

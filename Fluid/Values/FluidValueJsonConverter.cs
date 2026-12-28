@@ -43,6 +43,9 @@ namespace Fluid.Values
                 context = null;
             }
 
+            // Checked for each value, since an array can contain the same one many times. A character is at most three bytes.
+            context?.EnsureOutputSize((writer.BytesCommitted + writer.BytesPending) / 3);
+
             switch (actualValue.Type)
             {
                 case FluidValues.Array:

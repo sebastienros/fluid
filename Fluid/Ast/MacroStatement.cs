@@ -30,6 +30,7 @@ namespace Fluid.Ast
             {
                 using var sb = StringBuilderPool.GetInstance();
                 using var sw = new StringWriter(sb.Builder);
+                var output = context.LimitOutput(sw);
 
                 context.EnterChildScope();
 
@@ -64,7 +65,7 @@ namespace Fluid.Ast
 
                     for (var i = 0; i < Statements.Count; i++)
                     {
-                        var completion = await Statements[i].WriteToAsync(sw, encoder, context);
+                        var completion = await Statements[i].WriteToAsync(output, encoder, context);
 
                         if (completion != Completion.Normal)
                         {

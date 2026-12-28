@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Fluid.Utils;
 using Fluid.Values;
 
 namespace Fluid
@@ -66,6 +67,8 @@ namespace Fluid
             Undefined = options.Undefined;
             Now = options.Now;
             MaxSteps = options.MaxSteps;
+            MaxOutputSize = options.MaxOutputSize;
+            MaxCollectionSize = options.MaxCollectionSize;
             ModelNamesComparer = modelNamesComparer;
             JsonSerializerOptions = options.JsonSerializerOptions;
         }
@@ -103,6 +106,17 @@ namespace Fluid
         /// Gets or sets the maximum number of steps a script can execute. Leave to 0 for unlimited.
         /// </summary>
         public int MaxSteps { get; set; } = TemplateOptions.Default.MaxSteps;
+
+        /// <summary>
+        /// Gets or sets the maximum number of characters that a template can render, and that a captured block, a macro or
+        /// the result of a filter can contain. Leave to 0 for unlimited.
+        /// </summary>
+        public int MaxOutputSize { get; set; }
+
+        /// <summary>
+        /// Gets or sets the maximum number of items in the ranges and arrays that a template creates. Leave to 0 for unlimited.
+        /// </summary>
+        public int MaxCollectionSize { get; set; }
 
         /// <summary>
         /// Gets <see cref="StringComparer"/> used when comparing model names.
@@ -145,6 +159,41 @@ namespace Fluid
             {
                 ExceptionHelper.ThrowMaximumRecursionException();
             }
+        }
+
+        /// <summary>
+        /// Throws if a string of <paramref name="size"/> characters is larger than <see cref="MaxOutputSize"/>.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void EnsureOutputSize(long size)
+        {
+            if (MaxOutputSize > 0 && size > MaxOutputSize)
+            {
+                ExceptionHelper.ThrowMaximumOutputSizeException(MaxOutputSize);
+            }
+        }
+
+        /// <summary>
+        /// Throws if a collection of <paramref name="size"/> items is larger than <see cref="MaxCollectionSize"/>.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void EnsureCollectionSize(long size)
+        {
+            if (MaxCollectionSize > 0 && size > MaxCollectionSize)
+            {
+                ExceptionHelper.ThrowMaximumCollectionSizeException(MaxCollectionSize);
+            }
+        }
+
+        /// <summary>
+        /// Limits what can be written to <paramref name="writer"/> to <see cref="MaxOutputSize"/>. The writer of a template
+        /// that is included in another one is already limited.
+        /// </summary>
+        internal TextWriter LimitOutput(TextWriter writer)
+        {
+            return MaxOutputSize > 0 && writer is not LimitedTextWriter
+                ? new LimitedTextWriter(writer, MaxOutputSize)
+                : writer;
         }
 
         /// <summary>
@@ -275,6 +324,20 @@ namespace Fluid
 
     public static class TemplateContextExtensions
     {
+        /// <summary>
+        /// Ensures that a filter doesn't make a string grow beyond <see cref="TemplateContext.MaxOutputSize"/>. A result that isn't longer
+        /// than its source is always allowed, since the strings of the model can be larger than what a template may produce.
+        /// </summary>
+        internal static string EnsureOutputSize(this TemplateContext context, string result, string source)
+        {
+            if (result != null && result.Length > (source?.Length ?? 0))
+            {
+                context?.EnsureOutputSize(result.Length);
+            }
+
+            return result;
+        }
+
         public static TemplateContext SetValue(this TemplateContext context, string name, int value)
         {
             return context.SetValue(name, NumberValue.Create(value));

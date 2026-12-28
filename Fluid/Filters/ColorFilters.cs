@@ -27,7 +27,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> ToRgb(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             if (HexColor.TryParse(value, out HexColor hexColor))
             {
                 var rgbColor = (RgbColor)hexColor;
@@ -48,7 +48,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> ToHex(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             if (RgbColor.TryParse(value, out RgbColor rgbColor))
             {
                 var hexColor = (HexColor)rgbColor;
@@ -69,7 +69,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> ToHsl(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             if (HexColor.TryParse(value, out HexColor hexColor))
             {
                 var hslColor = (HslColor)hexColor;
@@ -90,7 +90,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> ColorExtract(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             RgbColor rgbColor;
             HslColor hslColor;
             if (HexColor.TryParse(value, out HexColor hexColor))
@@ -111,7 +111,7 @@ namespace Fluid.Filters
                 return EmptyValue.Instance;
             }
 
-            return arguments.At(0).ToStringValue() switch
+            return arguments.At(0).ToStringValue(context) switch
             {
                 "alpha" => new StringValue(rgbColor.A.ToString(CultureInfo.InvariantCulture)),
                 "red" => new StringValue(rgbColor.R.ToString(CultureInfo.InvariantCulture)),
@@ -126,7 +126,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> ColorModify(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             bool isRgb = false;
             bool isHsl = false;
             bool isHex = false;
@@ -158,7 +158,7 @@ namespace Fluid.Filters
             {
                 hslColor = (HslColor)rgbColor;
 
-                return arguments.At(0).ToStringValue() switch
+                return arguments.At(0).ToStringValue(context) switch
                 {
                     "alpha" => new StringValue(new RgbColor(rgbColor.R, rgbColor.G, rgbColor.B, (double)modifiedValue).ToString()),
                     "red" => new StringValue(new RgbColor((int)modifiedValue, rgbColor.G, rgbColor.B, rgbColor.A).ToString()),
@@ -174,7 +174,7 @@ namespace Fluid.Filters
             {
                 rgbColor = (RgbColor)hslColor;
 
-                return arguments.At(0).ToStringValue() switch
+                return arguments.At(0).ToStringValue(context) switch
                 {
                     "alpha" => new StringValue(((HslColor)new RgbColor(rgbColor.R, rgbColor.G, rgbColor.B, (double)modifiedValue)).ToString()),
                     "red" => new StringValue(((HslColor)new RgbColor((int)modifiedValue, rgbColor.G, rgbColor.B, rgbColor.A)).ToString()),
@@ -191,7 +191,7 @@ namespace Fluid.Filters
                 rgbColor = (RgbColor)hexColor;
                 hslColor = (HslColor)hexColor;
 
-                return arguments.At(0).ToStringValue() switch
+                return arguments.At(0).ToStringValue(context) switch
                 {
                     "alpha" => new StringValue(new RgbColor(rgbColor.R, rgbColor.G, rgbColor.B, (double)modifiedValue).ToString()),
                     "red" => new StringValue(((HexColor)new RgbColor((int)modifiedValue, rgbColor.G, rgbColor.B, rgbColor.A)).ToString()),
@@ -212,7 +212,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> CalculateBrightness(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             RgbColor rgbColor;
             if (HexColor.TryParse(value, out HexColor hexColor))
             {
@@ -238,7 +238,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> ColorSaturate(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             bool isHex = false;
             bool isHsl = false;
             bool isRgb = false;
@@ -292,7 +292,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> ColorDesaturate(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             bool isHex = false;
             bool isHsl = false;
             bool isRgb = false;
@@ -346,7 +346,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> ColorLighten(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             bool isHex = false;
             bool isHsl = false;
             bool isRgb = false;
@@ -400,7 +400,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> ColorDarken(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             bool isHex = false;
             bool isHsl = false;
             bool isRgb = false;
@@ -455,8 +455,8 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> GetColorDifference(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var rgbColor1 = GetRgbColor(input.ToStringValue());
-            var rgbColor2 = GetRgbColor(arguments.At(0).ToStringValue());
+            var rgbColor1 = GetRgbColor(input.ToStringValue(context));
+            var rgbColor2 = GetRgbColor(arguments.At(0).ToStringValue(context));
             if (rgbColor1.Equals(RgbColor.Empty) || rgbColor2.Equals(RgbColor.Empty))
             {
                 return EmptyValue.Instance;
@@ -473,8 +473,8 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> GetColorBrightnessDifference(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var rgbColor1 = GetRgbColor(input.ToStringValue());
-            var rgbColor2 = GetRgbColor(arguments.At(0).ToStringValue());
+            var rgbColor1 = GetRgbColor(input.ToStringValue(context));
+            var rgbColor2 = GetRgbColor(arguments.At(0).ToStringValue(context));
             if (rgbColor1.Equals(RgbColor.Empty) || rgbColor2.Equals(RgbColor.Empty))
             {
                 return EmptyValue.Instance;
@@ -491,8 +491,8 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> GetColorContrast(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var rgbColor1 = GetRgbColor(input.ToStringValue());
-            var rgbColor2 = GetRgbColor(arguments.At(0).ToStringValue());
+            var rgbColor1 = GetRgbColor(input.ToStringValue(context));
+            var rgbColor2 = GetRgbColor(arguments.At(0).ToStringValue(context));
             if (rgbColor1.Equals(RgbColor.Empty) || rgbColor2.Equals(RgbColor.Empty))
             {
                 return EmptyValue.Instance;

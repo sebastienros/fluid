@@ -161,7 +161,7 @@ namespace Fluid.Values
 
         public override ValueTask<FluidValue> GetIndexAsync(FluidValue index, TemplateContext context)
         {
-            return GetValueAsync(index.ToStringValue(), context);
+            return GetValueAsync(index.ToStringValue(context), context);
         }
 
         public override bool ToBooleanValue()

@@ -27,16 +27,18 @@ namespace Fluid.Ast
                 start = Convert.ToInt32(startTask.Result.ToNumberValue());
                 end = Convert.ToInt32(endTask.Result.ToNumberValue());
 
-                return BuildArray(start, end);
+                return BuildArray(start, end, context);
             }
             else
             {
-                return Awaited(startTask, endTask);
+                return Awaited(startTask, endTask, context);
             }
         }
 
-        private static ArrayValue BuildArray(int start, int end)
+        private static ArrayValue BuildArray(int start, int end, TemplateContext context)
         {
+            context.EnsureCollectionSize((long)end - start + 1);
+
             // If end < start, we create an empty array
             var list = new FluidValue[Math.Max(0, end - start + 1)];
 
@@ -51,12 +53,13 @@ namespace Fluid.Ast
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static async ValueTask<FluidValue> Awaited(
             ValueTask<FluidValue> leftTask,
-            ValueTask<FluidValue> rightTask)
+            ValueTask<FluidValue> rightTask,
+            TemplateContext context)
         {
             var start = Convert.ToInt32((await leftTask).ToNumberValue());
             var end = Convert.ToInt32((await rightTask).ToNumberValue());
 
-            return BuildArray(start, end);
+            return BuildArray(start, end, context);
         }
 
         protected internal override Expression Accept(AstVisitor visitor) => visitor.VisitRangeExpression(this);

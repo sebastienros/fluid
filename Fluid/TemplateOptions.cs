@@ -102,6 +102,17 @@ namespace Fluid
         public int MaxSteps { get; set; }
 
         /// <summary>
+        /// Gets or sets the maximum number of characters that a template can render, and that a captured block, a macro or
+        /// the result of a filter can contain. Leave to 0 for unlimited.
+        /// </summary>
+        public int MaxOutputSize { get; set; }
+
+        /// <summary>
+        /// Gets or sets the maximum number of items in the ranges and arrays that a template creates. Leave to 0 for unlimited.
+        /// </summary>
+        public int MaxCollectionSize { get; set; }
+
+        /// <summary>
         /// Gets or sets the <see cref="StringComparer"/> to use when comparing model names.
         /// </summary>
         /// <value>

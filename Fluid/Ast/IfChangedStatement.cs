@@ -22,11 +22,12 @@ namespace Fluid.Ast
             // Render inner statements to a buffer
             using var builder = StringBuilderPool.GetInstance();
             using var captureWriter = new StringWriter(builder.Builder);
+            var output = context.LimitOutput(captureWriter);
             var completion = Completion.Normal;
 
             for (var i = 0; i < Statements.Count; i++)
             {
-                completion = await Statements[i].WriteToAsync(captureWriter, encoder, context);
+                completion = await Statements[i].WriteToAsync(output, encoder, context);
 
                 if (completion != Completion.Normal)
                 {

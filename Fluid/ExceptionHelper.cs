@@ -56,5 +56,19 @@ namespace Fluid
         {
             throw new InvalidOperationException("The maximum number of statements has been reached. Your script took too long to run.");
         }
+
+        [DoesNotReturn]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void ThrowMaximumOutputSizeException(int maximum)
+        {
+            throw new InvalidOperationException($"The maximum template output size of {maximum} characters has been reached.");
+        }
+
+        [DoesNotReturn]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void ThrowMaximumCollectionSizeException(int maximum)
+        {
+            throw new InvalidOperationException($"The maximum materialized collection size of {maximum} items has been reached.");
+        }
     }
 }

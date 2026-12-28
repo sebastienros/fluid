@@ -70,7 +70,7 @@ namespace Fluid.Values
 
         public override ValueTask<FluidValue> GetIndexAsync(FluidValue index, TemplateContext context)
         {
-            var name = index.ToStringValue();
+            var name = index.ToStringValue(context);
 
             if (!_value.TryGetValue(name, out var value))
             {

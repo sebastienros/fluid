@@ -136,6 +136,35 @@ namespace Fluid.Values
             return String.Join("", Values.Select(x => x.ToStringValue()));
         }
 
+        internal override string ToStringValue(TemplateContext context)
+        {
+            return Join("", Values, context);
+        }
+
+        internal static string Join(string separator, IEnumerable<FluidValue> values, TemplateContext context)
+        {
+            return context?.MaxOutputSize > 0
+                ? JoinLimited(separator, values, context)
+                : String.Join(separator, values.Select(static x => x.ToStringValue()));
+        }
+
+        // An array can contain the same string many times, so the size is checked while the values are enumerated.
+        private static string JoinLimited(string separator, IEnumerable<FluidValue> values, TemplateContext context)
+        {
+            // There is one less separator than values.
+            var size = -(long)separator.Length;
+
+            return String.Join(separator, values.Select(x =>
+            {
+                var value = x.ToStringValue(context);
+
+                size += (long)separator.Length + (value?.Length ?? 0);
+                context.EnsureOutputSize(size);
+
+                return value;
+            }));
+        }
+
         public override object ToObjectValue()
         {
             return Values.Select(x => x.ToObjectValue()).ToArray();

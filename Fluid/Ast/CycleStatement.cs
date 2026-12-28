@@ -19,7 +19,7 @@ namespace Fluid.Ast
         {
             context.IncrementSteps();
 
-            var groupValue = Group == null ? "$cycle_" : "$cycle_" + (await Group.EvaluateAsync(context)).ToStringValue();
+            var groupValue = Group == null ? "$cycle_" : "$cycle_" + (await Group.EvaluateAsync(context)).ToStringValue(context);
 
             var currentValue = context.GetValue(groupValue);
 

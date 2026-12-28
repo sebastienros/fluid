@@ -38,6 +38,8 @@ namespace Fluid.Parser
                 ExceptionHelper.ThrowArgumentNullException(nameof(context));
             }
 
+            writer = context.LimitOutput(writer);
+
             var count = Statements.Count;
             for (var i = 0; i < count; i++)
             {

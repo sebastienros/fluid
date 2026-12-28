@@ -1,5 +1,6 @@
 ﻿using Fluid.Tests.Mocks;
 using Fluid.ViewEngine;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -124,6 +125,21 @@ namespace Fluid.Tests.MvcViewEngine
             await sw.FlushAsync();
 
             Assert.Equal("A S1 B", sw.ToString());
+        }
+
+        [Theory]
+        // The view, then the view with its layout
+        [InlineData("{{ 'Hello' }}{{ 'World' }}", "")]
+        [InlineData("Hello", "{{ 'A' }} {% renderbody %} {{ 'B' }}")]
+        public async Task ShouldLimitTheOutput(string view, string layout)
+        {
+            _mockFileProvider.Add("Views/Index.liquid", "{% layout '_Layout' %}" + view);
+            _mockFileProvider.Add("Views/_Layout.liquid", layout);
+
+            await _renderer.RenderViewAsync(new StringWriter(), "Index.liquid", new TemplateContext() { MaxOutputSize = 10 });
+
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => _renderer.RenderViewAsync(new StringWriter(), "Index.liquid", new TemplateContext() { MaxOutputSize = 8 }));
         }
 
         [Fact]

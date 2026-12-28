@@ -24,7 +24,7 @@ namespace Fluid.Ast
 
         public override async ValueTask<Completion> WriteToAsync(TextWriter writer, TextEncoder encoder, TemplateContext context)
         {
-            var relativePath = (await Path.EvaluateAsync(context)).ToStringValue();
+            var relativePath = (await Path.EvaluateAsync(context)).ToStringValue(context);
             if (!relativePath.EndsWith(ViewExtension, StringComparison.OrdinalIgnoreCase))
             {
                 relativePath += ViewExtension;

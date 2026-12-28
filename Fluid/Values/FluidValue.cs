@@ -55,6 +55,12 @@ namespace Fluid.Values
 
         public abstract string ToStringValue();
 
+        /// <summary>
+        /// Converts to a string which can't be larger than <see cref="TemplateContext.MaxOutputSize"/> if the conversion
+        /// creates it from several values.
+        /// </summary>
+        internal virtual string ToStringValue(TemplateContext context) => ToStringValue();
+
         public abstract object ToObjectValue();
 
         public virtual ValueTask<FluidValue> GetValueAsync(string name, TemplateContext context)

@@ -51,7 +51,7 @@ namespace Fluid.Filters
         /// </summary>
         public static ValueTask<FluidValue> Handleize(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             var result = new StringBuilder();
             var lastIndex = value.Length - 1;
 
@@ -113,7 +113,7 @@ namespace Fluid.Filters
                 return (uint)(c - 'A') <= (uint)('Z' - 'A');
             }
 
-            return new StringValue(result.ToString().ToLowerInvariant());
+            return new StringValue(context.EnsureOutputSize(result.ToString().ToLowerInvariant(), value));
         }
 
         public static ValueTask<FluidValue> Default(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -140,7 +140,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> Raw(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var stringValue = new StringValue(input.ToStringValue(), false);
+            var stringValue = new StringValue(input.ToStringValue(context), false);
 
             return stringValue;
         }
@@ -161,26 +161,28 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> UrlEncode(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            return new StringValue(WebUtility.UrlEncode(input.ToStringValue()));
+            var value = input.ToStringValue(context);
+
+            return new StringValue(context.EnsureOutputSize(WebUtility.UrlEncode(value), value));
         }
 
         public static ValueTask<FluidValue> UrlDecode(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            return new StringValue(WebUtility.UrlDecode(input.ToStringValue()));
+            return new StringValue(WebUtility.UrlDecode(input.ToStringValue(context)));
         }
 
         public static ValueTask<FluidValue> Base64Encode(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
 
             return String.IsNullOrEmpty(value)
                 ? StringValue.Empty
-                : new StringValue(Convert.ToBase64String(Encoding.UTF8.GetBytes(value)));
+                : new StringValue(context.EnsureOutputSize(Convert.ToBase64String(Encoding.UTF8.GetBytes(value)), value));
         }
 
         public static ValueTask<FluidValue> Base64Decode(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
 
             return String.IsNullOrEmpty(value)
                 ? StringValue.Empty
@@ -189,7 +191,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> Base64UrlSafeEncode(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             if (String.IsNullOrEmpty(value))
             {
                 return StringValue.Empty;
@@ -213,13 +215,13 @@ namespace Fluid.Filters
                     }
                 }
 
-                return new StringValue(encodedBase64StringBuilder.ToString());
+                return new StringValue(context.EnsureOutputSize(encodedBase64StringBuilder.ToString(), value));
             }
         }
 
         public static ValueTask<FluidValue> Base64UrlSafeDecode(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             if (String.IsNullOrEmpty(value))
             {
                 return StringValue.Empty;
@@ -263,7 +265,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> StripHtml(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var html = input.ToStringValue();
+            var html = input.ToStringValue(context);
             if (String.IsNullOrEmpty(html))
             {
                 return StringValue.Empty;
@@ -309,12 +311,16 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> Escape(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            return new StringValue(WebUtility.HtmlEncode(input.ToStringValue()), encode: false);
+            var value = input.ToStringValue(context);
+
+            return new StringValue(context.EnsureOutputSize(WebUtility.HtmlEncode(value), value), encode: false);
         }
 
         public static ValueTask<FluidValue> EscapeOnce(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            return new StringValue(WebUtility.HtmlEncode(WebUtility.HtmlDecode(input.ToStringValue())), encode: false);
+            var value = input.ToStringValue(context);
+
+            return new StringValue(context.EnsureOutputSize(WebUtility.HtmlEncode(WebUtility.HtmlDecode(value)), value), encode: false);
         }
 
         public static ValueTask<FluidValue> ChangeTimeZone(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -329,7 +335,7 @@ namespace Fluid.Filters
                 return NilValue.Instance;
             }
 
-            var timeZone = arguments.At(0).ToStringValue();
+            var timeZone = arguments.At(0).ToStringValue(context);
 
             TimeZoneInfo timeZoneInfo;
 
@@ -370,11 +376,13 @@ namespace Fluid.Filters
                 return new DateTimeValue(value);
             }
 
-            var format = arguments.At(0).ToStringValue();
+            var format = arguments.At(0).ToStringValue(context);
 
             var result = new StringBuilder(64);
 
             ForStrf(value, format, result);
+
+            context.EnsureOutputSize(result.Length);
 
             return new StringValue(result.ToString());
 
@@ -420,6 +428,9 @@ namespace Fluid.Filters
                         {
                             width ??= 0;
                             width = width * 10 + (c - '0');
+
+                            // The result is padded to the width.
+                            context.EnsureOutputSize(width.Value);
                             continue;
                         }
 
@@ -634,6 +645,9 @@ namespace Fluid.Filters
                             default: result.Append('%').Append(c); break;
                         }
 
+                        // Each directive is only a few characters and can add up to its width.
+                        context.EnsureOutputSize(result.Length);
+
                         percent = false;
                         removeLeadingZerosFlag = false;
                         useSpaceForPaddingFlag = false;
@@ -669,16 +683,16 @@ namespace Fluid.Filters
                 return NilValue.Instance;
             }
 
-            var format = arguments.At(0).ToStringValue();
+            var format = arguments.At(0).ToStringValue(context);
 
             var culture = context.CultureInfo;
 
             if (!arguments.At(1).IsNil())
             {
-                culture = CultureInfo.CreateSpecificCulture(arguments.At(1).ToStringValue()) ?? context.CultureInfo;
+                culture = CultureInfo.CreateSpecificCulture(arguments.At(1).ToStringValue(context)) ?? context.CultureInfo;
             }
 
-            return new StringValue(value.ToString(format, culture));
+            return new StringValue(context.EnsureOutputSize(value.ToString(format, culture), format));
         }
 
         public static ValueTask<FluidValue> Json(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -688,7 +702,7 @@ namespace Fluid.Filters
             
             // Cast to FluidValue to ensure the converter from the base class is used
             var json = JsonSerializer.Serialize<FluidValue>(serializableValue, context.JsonSerializerOptions);
-            return new StringValue(json);
+            return new StringValue(context.EnsureOutputSize(json, null));
         }
 
         public static ValueTask<FluidValue> FormatNumber(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -698,16 +712,18 @@ namespace Fluid.Filters
                 return NilValue.Instance;
             }
 
-            var format = arguments.At(0).ToStringValue();
+            var format = arguments.At(0).ToStringValue(context);
 
             var culture = context.CultureInfo;
 
             if (!arguments.At(1).IsNil())
             {
-                culture = CultureInfo.CreateSpecificCulture(arguments.At(1).ToStringValue()) ?? context.CultureInfo;
+                culture = CultureInfo.CreateSpecificCulture(arguments.At(1).ToStringValue(context)) ?? context.CultureInfo;
             }
 
-            return new StringValue(input.ToNumberValue().ToString(format, culture));
+            EnsurePrecision(format, context);
+
+            return new StringValue(context.EnsureOutputSize(input.ToNumberValue().ToString(format, culture), null));
         }
 
         public static ValueTask<FluidValue> FormatString(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -717,23 +733,92 @@ namespace Fluid.Filters
                 return NilValue.Instance;
             }
 
-            var format = input.ToStringValue();
+            var format = input.ToStringValue(context);
 
             var culture = context.CultureInfo;
 
             if (arguments.HasNamed("culture"))
             {
-                culture = CultureInfo.CreateSpecificCulture(arguments["culture"].ToStringValue()) ?? context.CultureInfo;
+                culture = CultureInfo.CreateSpecificCulture(arguments["culture"].ToStringValue(context)) ?? context.CultureInfo;
             }
 
             var parameters = arguments.ValuesToObjectArray();
 
-            return new StringValue(string.Format(culture, format, parameters));
+            if (context.MaxOutputSize <= 0)
+            {
+                return new StringValue(string.Format(culture, format, parameters));
+            }
+
+            // An alignment ({0,100000}) or a repeated item can make the result much longer than the format. The builder
+            // throws before it grows beyond its maximum capacity.
+            var formatter = new LimitedFormatter(culture, context);
+            var builder = new StringBuilder(0, context.MaxOutputSize);
+
+            try
+            {
+                builder.AppendFormat(formatter, format, parameters);
+            }
+            catch (ArgumentOutOfRangeException) when (!formatter.IsFormatting)
+            {
+                ExceptionHelper.ThrowMaximumOutputSizeException(context.MaxOutputSize);
+            }
+
+            return new StringValue(builder.ToString());
+        }
+
+        /// <summary>
+        /// Formats the arguments of a composite format with a culture, after checking the precision of their formats.
+        /// </summary>
+        private sealed class LimitedFormatter(CultureInfo culture, TemplateContext context) : IFormatProvider, ICustomFormatter
+        {
+            /// <summary>
+            /// Whether an argument is being formatted, to tell its exceptions from the ones of the builder.
+            /// </summary>
+            public bool IsFormatting { get; private set; }
+
+            public object GetFormat(Type formatType) => formatType == typeof(ICustomFormatter) ? this : culture.GetFormat(formatType);
+
+            public string Format(string format, object arg, IFormatProvider formatProvider)
+            {
+                EnsurePrecision(format, context);
+
+                IsFormatting = true;
+                var result = arg is IFormattable formattable ? formattable.ToString(format, culture) : arg?.ToString();
+                IsFormatting = false;
+
+                return result ?? "";
+            }
+        }
+
+        // A standard numeric format is a letter and a precision, which the result is as long as: F100000 is 100,000 decimal
+        // places. A custom format can't make a number much longer than itself. The exact length of the result is checked too,
+        // so a precision of one or two digits is ignored: G29 doesn't pad a decimal.
+        private static void EnsurePrecision(string format, TemplateContext context)
+        {
+            if (format is null || format.Length <= 3 || format[0] is not ((>= 'a' and <= 'z') or (>= 'A' and <= 'Z')))
+            {
+                return;
+            }
+
+            var precision = 0L;
+
+            // .NET ignores what follows a null character.
+            for (var i = 1; i < format.Length && format[i] != '\0'; i++)
+            {
+                if (format[i] is < '0' or > '9')
+                {
+                    return;
+                }
+
+                precision = Math.Min(precision * 10 + (format[i] - '0'), int.MaxValue);
+            }
+
+            context.EnsureOutputSize(precision);
         }
 
         public static ValueTask<FluidValue> MD5(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             if (string.IsNullOrEmpty(value))
             {
                 return StringValue.Empty;
@@ -765,7 +850,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> Sha1(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             if (string.IsNullOrEmpty(value))
             {
                 return StringValue.Empty;
@@ -796,7 +881,7 @@ namespace Fluid.Filters
 
         public static ValueTask<FluidValue> Sha256(FluidValue input, FilterArguments arguments, TemplateContext context)
         {
-            var value = input.ToStringValue();
+            var value = input.ToStringValue(context);
             if (string.IsNullOrEmpty(value))
             {
                 return StringValue.Empty;
@@ -821,11 +906,11 @@ namespace Fluid.Filters
 #endif
         }
 
-        public static ValueTask<FluidValue> HmacSha1(FluidValue input, FilterArguments arguments, TemplateContext context) => ComputeHmac("HMACSHA1", input, arguments);
+        public static ValueTask<FluidValue> HmacSha1(FluidValue input, FilterArguments arguments, TemplateContext context) => ComputeHmac("HMACSHA1", input, arguments, context);
 
-        public static ValueTask<FluidValue> HmacSha256(FluidValue input, FilterArguments arguments, TemplateContext context) => ComputeHmac("HMACSHA256", input, arguments);
+        public static ValueTask<FluidValue> HmacSha256(FluidValue input, FilterArguments arguments, TemplateContext context) => ComputeHmac("HMACSHA256", input, arguments, context);
 
-        private static ValueTask<FluidValue> ComputeHmac(string algorithm, FluidValue input, FilterArguments arguments)
+        private static ValueTask<FluidValue> ComputeHmac(string algorithm, FluidValue input, FilterArguments arguments, TemplateContext context)
         {
             var key = arguments.At(0);
             if (key.IsNil() || input.IsNil())
@@ -833,8 +918,8 @@ namespace Fluid.Filters
                 return StringValue.Empty;
             }
 
-            var value = input.ToStringValue();
-            var keyBytes = Encoding.UTF8.GetBytes(key.ToStringValue());
+            var value = input.ToStringValue(context);
+            var keyBytes = Encoding.UTF8.GetBytes(key.ToStringValue(context));
 
 #if NET6_0_OR_GREATER
 #pragma warning disable CA5350

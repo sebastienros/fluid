@@ -32,10 +32,9 @@ namespace Fluid.Filters
                 return input;
             }
 
-            var separator = arguments.At(0).ToStringValue();
-            var values = input.Enumerate(context).Select(x => x.ToStringValue());
-            var joined = string.Join(separator, values);
-            return new StringValue(joined);
+            var separator = arguments.At(0).ToStringValue(context);
+
+            return new StringValue(ArrayValue.Join(separator, input.Enumerate(context), context));
         }
 
         public static ValueTask<FluidValue> First(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -71,6 +70,8 @@ namespace Fluid.Filters
                 concat.Add(input);
             }
 
+            var inputCount = concat.Count;
+
             if (arg.Type == FluidValues.Array)
             {
                 foreach (var item in arg.Enumerate(context))
@@ -81,6 +82,12 @@ namespace Fluid.Filters
             else
             {
                 concat.Add(arg);
+            }
+
+            // An array of the model can be larger than the limit, as long as it doesn't grow.
+            if (concat.Count > inputCount)
+            {
+                context?.EnsureCollectionSize(concat.Count);
             }
 
             return new ArrayValue(concat);
@@ -125,13 +132,15 @@ namespace Fluid.Filters
             }
             else if (input.Type == FluidValues.String)
             {
-                var value = input.ToStringValue();
+                var value = input.ToStringValue(context);
                 if (String.IsNullOrEmpty(value))
                 {
                     return StringValue.Empty;
                 }
                 else
                 {
+                    context?.EnsureCollectionSize(value.Length);
+
                     var valueAsArray = value.ToCharArray();
 
                     Array.Reverse(valueAsArray);
@@ -154,7 +163,7 @@ namespace Fluid.Filters
             }
 
             // First argument is the property name to match
-            var member = arguments.At(0).ToStringValue();
+            var member = arguments.At(0).ToStringValue(context);
 
             // Second argument is the value to match, or 'true' if none is defined
             var targetValue = arguments.At(1);
@@ -195,7 +204,7 @@ namespace Fluid.Filters
             }
 
             // First argument is the property name to match
-            var member = arguments.At(0).ToStringValue();
+            var member = arguments.At(0).ToStringValue(context);
 
             // Second argument is the value to match
             var targetValue = arguments.At(1);
@@ -228,7 +237,7 @@ namespace Fluid.Filters
             }
 
             // First argument is the property name to match
-            var member = arguments.At(0).ToStringValue();
+            var member = arguments.At(0).ToStringValue(context);
 
             // Second argument is the value to match
             var targetValue = arguments.At(1);
@@ -271,7 +280,7 @@ namespace Fluid.Filters
             }
 
             // First argument is the property name to match
-            var member = arguments.At(0).ToStringValue();
+            var member = arguments.At(0).ToStringValue(context);
 
             // Second argument is the value to not match, or 'true' if none is defined
             var targetValue = arguments.At(1);
@@ -304,7 +313,7 @@ namespace Fluid.Filters
         {
             if (arguments.Count > 0)
             {
-                var member = arguments.At(0).ToStringValue();
+                var member = arguments.At(0).ToStringValue(context);
 
                 var values = new List<KeyValuePair<FluidValue, object>>();
 
@@ -322,7 +331,7 @@ namespace Fluid.Filters
             }
             else
             {
-                return new ArrayValue(input.Enumerate(context).OrderBy(x => x.ToStringValue(), StringComparer.Ordinal).ToArray());
+                return new ArrayValue(input.Enumerate(context).OrderBy(x => x.ToStringValue(context), StringComparer.Ordinal).ToArray());
             }
         }
 
@@ -330,7 +339,7 @@ namespace Fluid.Filters
         {
             if (arguments.Count > 0)
             {
-                var member = arguments.At(0).ToStringValue();
+                var member = arguments.At(0).ToStringValue(context);
 
                 var values = new List<KeyValuePair<FluidValue, object>>();
 
@@ -348,7 +357,7 @@ namespace Fluid.Filters
             }
             else
             {
-                return new ArrayValue(input.Enumerate(context).OrderBy(x => x.ToStringValue(), StringComparer.OrdinalIgnoreCase).ToArray());
+                return new ArrayValue(input.Enumerate(context).OrderBy(x => x.ToStringValue(context), StringComparer.OrdinalIgnoreCase).ToArray());
             }
         }
 
@@ -384,7 +393,7 @@ namespace Fluid.Filters
                         break;
                     case ObjectValue:
                         {
-                            var value = await item.GetValueAsync(member.ToStringValue(), context);
+                            var value = await item.GetValueAsync(member.ToStringValue(context), context);
                             sumList.Add(value.ToNumberValue());
                             break;
                         }

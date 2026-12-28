@@ -8,11 +8,13 @@ namespace Fluid.Ast.BinaryExpressions
         {
         }
 
-        internal override FluidValue Evaluate(FluidValue leftValue, FluidValue rightValue)
+        internal override FluidValue Evaluate(FluidValue leftValue, FluidValue rightValue, TemplateContext context)
         {
             if (leftValue is StringValue)
             {
-                return new StringValue(leftValue.ToStringValue() + rightValue.ToStringValue());
+                var left = leftValue.ToStringValue(context);
+
+                return new StringValue(context.EnsureOutputSize(left + rightValue.ToStringValue(context), left));
             }
 
             if (leftValue is NumberValue)

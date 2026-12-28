@@ -78,6 +78,16 @@ namespace Fluid.Filters
 
         private static StringValue Format(FluidValue input, FilterArguments arguments, TemplateContext context, string filterName, MoneyStyle style)
         {
+            var result = FormatCore(input, arguments, context, filterName, style);
+
+            // An unknown currency is written as it is, and can be repeated.
+            context.EnsureOutputSize(result.ToStringValue().Length);
+
+            return result;
+        }
+
+        private static StringValue FormatCore(FluidValue input, FilterArguments arguments, TemplateContext context, string filterName, MoneyStyle style)
+        {
             if (arguments.Count > 1)
             {
                 throw new FluidException($"Filter '{filterName}' expects at most one argument.");
@@ -98,7 +108,7 @@ namespace Fluid.Filters
                 amount /= 100M;
             }
 
-            var currency = ResolveCurrency(arguments, options, culture);
+            var currency = ResolveCurrency(arguments, options, context, culture);
             var numberFormat = options.GetNumberFormat(culture, currency);
 
             switch (style)
@@ -166,7 +176,7 @@ namespace Fluid.Filters
             return Math.Round(amount, digits, MidpointRounding.AwayFromZero);
         }
 
-        private static MoneyCurrency ResolveCurrency(FilterArguments arguments, MoneyOptions options, CultureInfo culture)
+        private static MoneyCurrency ResolveCurrency(FilterArguments arguments, MoneyOptions options, TemplateContext context, CultureInfo culture)
         {
             var argument = arguments["currency"];
 
@@ -175,7 +185,7 @@ namespace Fluid.Filters
                 argument = arguments.At(0);
             }
 
-            var code = argument.IsNil() ? null : argument.ToStringValue();
+            var code = argument.IsNil() ? null : argument.ToStringValue(context);
 
             if (string.IsNullOrEmpty(code))
             {

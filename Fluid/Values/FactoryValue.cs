@@ -79,6 +79,11 @@ namespace Fluid.Values
             return _factory.Value.ToStringValue();
         }
 
+        internal override string ToStringValue(TemplateContext context)
+        {
+            return _factory.Value.ToStringValue(context);
+        }
+
         [Obsolete("WriteTo is obsolete, prefer the WriteToAsync method.")]
         public override void WriteTo(TextWriter writer, TextEncoder encoder, CultureInfo cultureInfo)
         {

@@ -30,7 +30,7 @@ namespace Fluid.Ast
         {
             context.IncrementSteps();
 
-            var relativePath = (await Path.EvaluateAsync(context)).ToStringValue();
+            var relativePath = (await Path.EvaluateAsync(context)).ToStringValue(context);
             var fileProvider = context.Options.FileProvider;
 
             // First, try to get the file with the exact path provided

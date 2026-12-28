@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Encodings.Web;
@@ -258,5 +259,24 @@ public class StringFilterEncodingTests
 #pragma warning restore CS0618
 
         Assert.Equal("<hr>" + EncodedPayload, writer.ToString());
+    }
+
+    [Theory]
+    [InlineData("append: big")]
+    [InlineData("prepend: big")]
+    [InlineData("replace: 'Z', big")]
+    [InlineData("replace_first: 'Z', big")]
+    [InlineData("replace_last: 'Z', big")]
+    [InlineData("truncatewords: 2, big")]
+    public async Task ArgumentsOfARawInputAreLimited(string filter)
+    {
+        // The input is raw and the argument isn't, so the parts of the result are tracked.
+        var template = _parser.Parse("{% assign v = model | " + filter + " %}");
+        var context = CreateContext().SetValue("big", new string('<', 600));
+        context.MaxOutputSize = 500;
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => template.RenderAsync(context, HtmlEncoder.Default).AsTask());
+
+        Assert.Contains("maximum template output size", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 }
