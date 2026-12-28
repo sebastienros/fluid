@@ -113,9 +113,10 @@ namespace Fluid.Values
         {
             AssertWriteToParameters(writer, encoder, cultureInfo);
 
+            // Each item writes itself, as it knows whether it has to be encoded.
             foreach (var v in Values)
             {
-                writer.Write(v.ToStringValue());
+                v.WriteTo(writer, encoder, cultureInfo);
             }
         }
 
@@ -123,9 +124,10 @@ namespace Fluid.Values
         {
             AssertWriteToParameters(writer, encoder, cultureInfo);
 
+            // Each item writes itself, as it knows whether it has to be encoded.
             foreach (var v in Values)
             {
-                await writer.WriteAsync(v.ToStringValue());
+                await v.WriteToAsync(writer, encoder, cultureInfo);
             }
         }
 
