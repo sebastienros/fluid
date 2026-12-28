@@ -1217,6 +1217,8 @@ For partials, the list is defined in `FluidMvcViewOptions.PartialsLocationFormat
 
 Layouts will be searched in the same locations as Views.
 
+A path can contain `..`, as in `{% layout '../Shared/_Layout.liquid' %}`, as long as it stays in the `Views` folder. One that leaves it is handled like a file that can't be found, by the default file providers and by any other `FileProviderMapper`. To use files from another folder, set `ViewsFileProvider` and `PartialsFileProvider` to a provider that includes it.
+
 ### Execution
 
 The content of a view is parsed once and kept in memory until the file or one of its dependencies changes. Once parsed, the tag are executed every time the view is called. To compare this with Razor, where views are first compiled then instantiated every time they are rendered. This means that on startup or when the view is changed, views with Fluid will run faster than those in Razor, unless you are using precompiled Razor views. In all cases Razor views will be faster on subsequent calls as they are compiled directly to C#.
