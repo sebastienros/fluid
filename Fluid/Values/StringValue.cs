@@ -13,7 +13,14 @@ public sealed class StringValue : FluidValue, IEquatable<StringValue>
 
     private static readonly StringValue[] CharToString = new StringValue[256];
 
+    // The value of _rawRanges when no part of the text is encoded.
+    private static readonly int[] AllRaw = [];
+
     private readonly string _value;
+
+    // Null when the text is encoded, which is the default, and empty when it isn't. A filter that combines both kinds
+    // of text sets the ranges that are not encoded, as pairs of start (inclusive) and end (exclusive) indexes.
+    private readonly int[] _rawRanges;
 
     static StringValue()
     {
@@ -29,15 +36,25 @@ public sealed class StringValue : FluidValue, IEquatable<StringValue>
         _value = value;
     }
 
-    private StringValue(string value, bool encode) : this(value)
+    private StringValue(string value, int[] rawRanges) : this(value)
     {
-        Encode = encode;
+        _rawRanges = rawRanges;
     }
 
     /// <summary>
     /// Gets whether the string is encoded (default) or not when rendered.
     /// </summary>
-    public bool Encode { get; } = true;
+    /// <remarks>
+    /// A string that combines encoded and raw text, like the result of <c>append</c> on a captured string, returns
+    /// <see langword="true"/>: only the raw parts are written as they are, and a custom filter that creates a new
+    /// string from its text gets one that is entirely encoded.
+    /// </remarks>
+    public bool Encode => _rawRanges is null || _rawRanges.Length != 0;
+
+    /// <summary>
+    /// Gets the ranges that are not encoded: null for none, empty for the whole string, or pairs of start and end indexes.
+    /// </summary>
+    internal int[] RawRanges => _rawRanges;
 
     public override FluidValues Type => FluidValues.String;
 
@@ -83,8 +100,13 @@ public sealed class StringValue : FluidValue, IEquatable<StringValue>
             return NilValue.Instance;
         }
 
-        return new StringValue(s, encode);
+        return new StringValue(s, AllRaw);
     }
+
+    /// <summary>
+    /// Creates a string whose text is encoded except for some ranges, see <see cref="RawRangesBuilder"/>.
+    /// </summary>
+    internal static StringValue CreateWithRawRanges(string s, int[] rawRanges) => new StringValue(s, rawRanges);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static StringValue Create(in TextSpan span)
@@ -349,16 +371,37 @@ public sealed class StringValue : FluidValue, IEquatable<StringValue>
             return default;
         }
 
-        if (Encode)
+        if (_rawRanges is null)
         {
             output.Write(encoder, _value);
         }
-        else
+        else if (_rawRanges.Length == 0)
         {
             output.Write(_value);
         }
+        else
+        {
+            WriteRanges(output, encoder);
+        }
 
         return default;
+    }
+
+    private void WriteRanges(IFluidOutput output, TextEncoder encoder)
+    {
+        var position = 0;
+
+        for (var i = 0; i < _rawRanges.Length; i += 2)
+        {
+            var start = _rawRanges[i];
+            var end = _rawRanges[i + 1];
+
+            output.Write(encoder, _value.AsSpan(position, start - position));
+            output.Write(_value.AsSpan(start, end - start));
+            position = end;
+        }
+
+        output.Write(encoder, _value.AsSpan(position));
     }
 
     public override object ToObjectValue(TemplateContext context)

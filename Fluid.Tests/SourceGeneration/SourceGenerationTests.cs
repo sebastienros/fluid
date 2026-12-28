@@ -127,6 +127,20 @@ public class SourceGenerationTests
         Assert.Equal(expected, generatedWriter.ToString());
     }
 
+    [Theory]
+    [MemberData(nameof(StringFilterEncodingTests.CombinedTemplates), MemberType = typeof(StringFilterEncodingTests))]
+    [InlineData("{% assign v = name | escape %}{{ v | append: '<br>' }}|{{ v | append: ': ' | append: x }}", "A &lt;i&gt; Z&lt;br&gt;|A &lt;i&gt; Z: &lt;b&gt;&quot;x&quot;&lt;/b&gt;")]
+    public async Task GeneratedTemplate_EncodesFilterArguments(string liquid, string expected)
+    {
+        var parser = new FluidParser(new FluidParserOptions { AllowFunctions = true });
+        var instance = CompileTemplate(liquid, new MockFileProvider(), parser);
+
+        var writer = new StringWriter();
+        await instance.RenderAsync(writer, HtmlEncoder.Default, StringFilterEncodingTests.CreateContext());
+
+        Assert.Equal(expected, writer.ToString());
+    }
+
     [Fact]
     public async Task GeneratedTemplate_ResolvesMembersOfAlternatingTypes()
     {

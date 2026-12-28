@@ -315,6 +315,8 @@ Encoded: {{ html }}
 Not encoded: {{ html | raw }}
 ```
 
+A filter that combines a string that isn't encoded with an argument, like `{{ html | raw | append: name }}`, still encodes the text of the argument.
+
 The `json` filter uses the `JsonSerializerOptions` set with `TemplateOptionsBuilder.WithJsonSerializerOptions()`. See [Encoding](https://sebastienros.github.io/fluid/guide/rendering/#encoding) for details.
 
 ## Cultures and time zones

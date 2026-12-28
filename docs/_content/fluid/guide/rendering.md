@@ -256,6 +256,33 @@ pre-encoded and won't be double-encoded if used in a `{{ }}` tag.
 
 The body of a `capture` always runs, so its tags take effect even when the result is empty or only whitespace: `{% capture x %}{% assign y = 2 %}{% endcapture %}` assigns `y`, whitespace is kept (`{% capture x %}  {% endcapture %}` stores two spaces), and `{% break %}` or `{% continue %}` in a capture stop the enclosing loop. The `TemplateOptionsBuilder.WithCaptured()` callback is invoked for every capture, including empty ones.
 
+### Combining encoded and raw text
+
+`capture`, macros, and the `raw`, `escape`, `escape_once` and `h` filters return strings that aren't encoded when they're written. When a string filter combines one of them with its arguments, each part keeps its own encoding: the text of an argument is encoded, unless the argument is marked as not encoded too. This applies to `append`, `prepend`, `replace`, `replace_first`, `replace_last`, `truncate` and `truncatewords`.
+
+#### Source
+```Liquid
+{% assign name = '<Bill>' %}
+{% assign br = '<br>' | raw %}
+
+{{ '<b>{name}</b>' | raw | replace: '{name}', name }}
+{{ name | escape | append: '<br>' }}
+{{ name | escape | append: br }}
+```
+
+#### Result
+```html
+<b>&lt;Bill&gt;</b>
+&lt;Bill&gt;&lt;br&gt;
+&lt;Bill&gt;<br>
+```
+
+- A string literal is encoded like any other value. To use HTML in an argument, store it in a variable with `raw` or `capture` first, as `br` above. Don't use `raw` on the result, since it also applies to the arguments that need to be encoded.
+- The parts are kept when string filters are chained, as in `{{ html | append: name | strip }}`. Any other filter that creates a string from this one, like `join` or a custom filter, returns a string that is entirely encoded.
+- When the input is encoded, the result is entirely encoded, whatever the arguments are.
+
+> **Breaking change:** from 2.40.0 to 2.41.2 and from 3.0.0-beta.5 to 3.0.1, these arguments were written without encoding when the input wasn't encoded.
+
 ### Customizing JSON output
 
 The `json` filter uses `System.Text.Json.JsonSerializerOptions` to control the JSON output format. You can customize these options through `TemplateOptionsBuilder.WithJsonSerializerOptions` or `TemplateContext.JsonSerializerOptions`.

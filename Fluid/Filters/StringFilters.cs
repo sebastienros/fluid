@@ -1,5 +1,6 @@
 using Fluid.Parser;
 using Fluid.Utils;
+using System.Globalization;
 using System.Text;
 using Fluid.Values;
 
@@ -9,6 +10,7 @@ public static class StringFilters
 {
     private const string EllipsisString = "...";
     private static readonly FluidValue Ellipsis = StringValue.Create(EllipsisString);
+    private static readonly FluidValue RawEllipsis = StringValue.Create(EllipsisString, encode: false);
     private static readonly NumberValue DefaultTruncateLength = NumberValue.Create(50);
 
     // Like Liquid, a string filter returns a string even when it doesn't change its input: a number
@@ -23,6 +25,103 @@ public static class StringFilters
         return input is StringValue stringValue
             ? StringValue.Create(value, stringValue.Encode)
             : StringValue.Create(value);
+    }
+
+    // Whether the text of the argument can't take the flag of the input, so the parts of the result have to be tracked.
+    // An input that is encoded makes the whole result encoded, whatever the argument is.
+    private static bool HasMixedEncoding(FluidValue input, FluidValue argument, string argumentText)
+    {
+        return input is StringValue { RawRanges: { } inputRanges }
+            && (inputRanges.Length != 0 || (argumentText.Length != 0 && argument is not StringValue { Encode: false }));
+    }
+
+    // Creates the result of a filter that replaced a part of its input by an argument, or inserted it. The argument
+    // comes from another source than the input: it's encoded unless it's marked as raw too.
+    private static FluidValue CreateStringValue(string value, FluidValue input, string inputText, int index, int removedLength, FluidValue argument, string argumentText)
+    {
+        if (!HasMixedEncoding(input, argument, argumentText))
+        {
+            return CreateStringValue(value, input);
+        }
+
+        var ranges = new RawRangesBuilder();
+        ranges.Add(input, 0, index);
+        ranges.Add(argument, 0, argumentText.Length);
+        ranges.Add(input, index + removedLength, inputText.Length - index - removedLength);
+        return ranges.ToValue(value);
+    }
+
+    // Whether the input has both encoded and raw text, so a filter that changes it has to track its parts.
+    private static bool IsMixed(FluidValue input)
+    {
+        return input is StringValue { RawRanges: { Length: > 0 } };
+    }
+
+    // Creates the result of a filter that returned a part of its input.
+    private static FluidValue CreateSubstringValue(string value, FluidValue input, int start)
+    {
+        if (!IsMixed(input))
+        {
+            return CreateStringValue(value, input);
+        }
+
+        var ranges = new RawRangesBuilder();
+        ranges.Add(input, start, value.Length);
+        return ranges.ToValue(value);
+    }
+
+    // Creates the result of a filter that replaced the new lines of its input, \r\n or \n.
+    private static FluidValue CreateNewLinesValue(string value, FluidValue input, string inputText, int newLineLength)
+    {
+        if (!IsMixed(input))
+        {
+            return CreateStringValue(value, input);
+        }
+
+        var ranges = new RawRangesBuilder();
+        var last = 0;
+        int index;
+        while ((index = inputText.IndexOf('\n', last)) >= 0)
+        {
+            var start = index > last && inputText[index - 1] == '\r' ? index - 1 : index;
+            ranges.Add(input, last, start - last);
+            ranges.AddReplacement(input, start, index + 1 - start, newLineLength);
+            last = index + 1;
+        }
+
+        ranges.Add(input, last, inputText.Length - last);
+        return ranges.ToValue(value);
+    }
+
+    // Creates the result of a filter that changed the case of its input. The first character is converted on its own by
+    // capitalize. A character can be converted to several ones, but its conversion doesn't depend on the others.
+    private static FluidValue CreateCaseValue(string value, FluidValue input, string inputText, int firstLength, Func<string, CultureInfo, string> convert, CultureInfo culture)
+    {
+        if (input is not StringValue { RawRanges: { Length: > 0 } inputRanges })
+        {
+            return CreateStringValue(value, input);
+        }
+
+        var ranges = new RawRangesBuilder();
+        var position = firstLength;
+
+        if (firstLength > 0)
+        {
+            ranges.AddReplacement(input, 0, firstLength, value.Length - convert(inputText.Substring(firstLength), culture).Length);
+        }
+
+        // Each boundary starts a part that is not encoded, or ends it.
+        for (var i = 0; i <= inputRanges.Length; i++)
+        {
+            var end = i < inputRanges.Length ? inputRanges[i] : inputText.Length;
+            if (end > position)
+            {
+                ranges.AddReplacement(input, position, end - position, convert(inputText.Substring(position, end - position), culture).Length);
+                position = end;
+            }
+        }
+
+        return ranges.ToValue(value);
     }
 
     public static FilterCollection WithStringFilters(this FilterCollection filters)
@@ -59,7 +158,7 @@ public static class StringFilters
         var left = input.ToStringValue(context);
         var right = arguments.At(0).ToStringValue(context);
         context.EnsureOutputSize((long)left.Length + right.Length);
-        return CreateStringValue(left + right, input);
+        return CreateStringValue(left + right, input, left, left.Length, 0, arguments.At(0), right);
     }
 
     public static ValueTask<FluidValue> Capitalize(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -74,28 +173,29 @@ public static class StringFilters
         }
 
         // Like Ruby's String#capitalize: the first character in title case, the rest in lower case.
-        return CreateStringValue(LiquidCase.Capitalize(source, context.CultureInfo), input);
+        return CreateCaseValue(LiquidCase.Capitalize(source, context.CultureInfo), input, source, CodePoints.Width(source, 0), LiquidCase.ToLower, context.CultureInfo);
     }
 
     public static ValueTask<FluidValue> Downcase(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
         LiquidException.ThrowFilterArgumentsCount("downcase", expected: 0, arguments);
 
-        return CreateStringValue(LiquidCase.ToLower(input.ToStringValue(context), context.CultureInfo), input);
+        var source = input.ToStringValue(context);
+        return CreateCaseValue(LiquidCase.ToLower(source, context.CultureInfo), input, source, 0, LiquidCase.ToLower, context.CultureInfo);
     }
 
     public static ValueTask<FluidValue> LStrip(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
         LiquidException.ThrowFilterArgumentsCount("lstrip", expected: 0, arguments);
 
-        return CreateStringValue(TrimLiquidWhiteSpace(input.ToStringValue(context), start: true, end: false), input);
+        return TrimLiquidWhiteSpace(input, context, start: true, end: false);
     }
 
     public static ValueTask<FluidValue> RStrip(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
         LiquidException.ThrowFilterArgumentsCount("rstrip", expected: 0, arguments);
 
-        return CreateStringValue(TrimLiquidWhiteSpace(input.ToStringValue(context), start: false, end: true), input);
+        return TrimLiquidWhiteSpace(input, context, start: false, end: true);
     }
 
     public static ValueTask<FluidValue> NewLineToBr(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -118,9 +218,9 @@ public static class StringFilters
         context.EnsureOutputSize(resultLength);
 
         // Like Liquid, \r\n and \n are new lines, a lone \r isn't.
-        return CreateStringValue(value
+        return CreateNewLinesValue(value
             .Replace("\r\n", "\n")
-            .Replace("\n", "<br />\n"), input);
+            .Replace("\n", "<br />\n"), input, value, "<br />\n".Length);
     }
 
     public static ValueTask<FluidValue> Prepend(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -130,7 +230,7 @@ public static class StringFilters
         var left = arguments.At(0).ToStringValue(context);
         var right = input.ToStringValue(context);
         context.EnsureOutputSize((long)left.Length + right.Length);
-        return CreateStringValue(left + right, input);
+        return CreateStringValue(left + right, input, right, 0, 0, arguments.At(0), left);
     }
 
     public static ValueTask<FluidValue> RemoveFirst(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -144,7 +244,7 @@ public static class StringFilters
 
         if (index != -1)
         {
-            return CreateStringValue(value.Remove(index, remove.Length), input);
+            return CreateStringValue(value.Remove(index, remove.Length), input, value, index, remove.Length, NilValue.Instance, "");
         }
 
         return UnchangedString(input, context);
@@ -158,10 +258,15 @@ public static class StringFilters
 
         if (String.IsNullOrEmpty(argument))
         {
-            return CreateStringValue(input.ToStringValue(context), input);
+            return UnchangedString(input, context);
         }
 
-        return CreateStringValue(input.ToStringValue(context).Replace(argument, ""), input);
+        var value = input.ToStringValue(context);
+        var result = value.Replace(argument, "");
+
+        return IsMixed(input)
+            ? CreateReplacedValue(result, input, value, argument, NilValue.Instance, "")
+            : CreateStringValue(result, input);
     }
 
     public static ValueTask<FluidValue> RemoveLast(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -175,7 +280,7 @@ public static class StringFilters
 
         if (index != -1)
         {
-            return CreateStringValue(value.Remove(index, remove.Length), input);
+            return CreateStringValue(value.Remove(index, remove.Length), input, value, index, remove.Length, NilValue.Instance, "");
         }
 
         return UnchangedString(input, context);
@@ -187,7 +292,8 @@ public static class StringFilters
 
         var value = input.ToStringValue(context);
         var remove = arguments.At(0).ToStringValue(context);
-        var insert = arguments.Count > 1 ? arguments.At(1).ToStringValue(context) : "";
+        var argument = arguments.At(1);
+        var insert = arguments.Count > 1 ? argument.ToStringValue(context) : "";
 
         var index = value.IndexOf(remove, StringComparison.Ordinal);
 
@@ -201,14 +307,27 @@ public static class StringFilters
             var builder = new StringBuilder(value.Length + insert.Length);
             builder.Append(value, 0, index);
             AppendReplacement(builder, insert, value, index, remove.Length);
+            var insertedLength = builder.Length - index;
             builder.Append(value, index + remove.Length, value.Length - index - remove.Length);
             context.EnsureOutputSize(builder.Length);
+
+            if (HasMixedEncoding(input, argument, insert))
+            {
+                var ranges = new RawRangesBuilder();
+                ranges.Add(input, 0, index);
+                // The text that the argument copies from the input is encoded too: it can end up in another context,
+                // like a quote in the middle of an attribute.
+                ranges.AddEncoded(insertedLength);
+                ranges.Add(input, index + remove.Length, value.Length - index - remove.Length);
+                return ranges.ToValue(builder.ToString());
+            }
+
             return CreateStringValue(builder.ToString(), input);
         }
 
         context.EnsureOutputSize((long)value.Length - remove.Length + insert.Length);
         var concat = string.Concat(value.Substring(0, index), insert, value.Substring(index + remove.Length));
-        return CreateStringValue(concat, input);
+        return CreateStringValue(concat, input, value, index, remove.Length, argument, insert);
     }
 
     public static ValueTask<FluidValue> Replace(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -217,11 +336,15 @@ public static class StringFilters
 
         var value = input.ToStringValue(context);
         var oldValue = arguments.At(0).ToStringValue(context);
-        var newValue = arguments.At(1).ToStringValue(context);
+        var argument = arguments.At(1);
+        var newValue = argument.ToStringValue(context);
+        var mixed = HasMixedEncoding(input, argument, newValue);
+        var ranges = new RawRangesBuilder();
 
         if (newValue.Contains('\\'))
         {
-            return CreateStringValue(ReplaceWithBackslashes(value, oldValue, newValue, context), input);
+            var replaced = ReplaceWithBackslashes(value, oldValue, newValue, input, mixed, ref ranges, context);
+            return mixed ? ranges.ToValue(replaced) : CreateStringValue(replaced, input);
         }
 
         // .NET throws when oldValue is empty, but Liquid treats this as an insertion between every character.
@@ -231,7 +354,7 @@ public static class StringFilters
             if (value.Length == 0)
             {
                 context.EnsureOutputSize(newValue.Length);
-                return CreateStringValue(newValue, input);
+                return CreateStringValue(newValue, input, value, 0, 0, argument, newValue);
             }
 
             // Between characters (code points), so that surrogate pairs aren't split.
@@ -244,7 +367,20 @@ public static class StringFilters
                 var width = characters == value.Length ? 1 : CodePoints.Width(value, i);
                 sb.Append(value, i, width);
                 sb.Append(newValue);
+
+                if (mixed)
+                {
+                    ranges.Add(argument, 0, newValue.Length);
+                    ranges.Add(input, i, width);
+                }
+
                 i += width;
+            }
+
+            if (mixed)
+            {
+                ranges.Add(argument, 0, newValue.Length);
+                return ranges.ToValue(sb.ToString());
             }
 
             return CreateStringValue(sb.ToString(), input);
@@ -263,11 +399,34 @@ public static class StringFilters
             context.EnsureOutputSize((long)value.Length + ((long)(newValue.Length - oldValue.Length) * occurrences));
         }
 
-        return CreateStringValue(value.Replace(oldValue, newValue), input);
+        var result = value.Replace(oldValue, newValue);
+
+        return mixed
+            ? CreateReplacedValue(result, input, value, oldValue, argument, newValue)
+            : CreateStringValue(result, input);
+    }
+
+    // Creates the result of a filter that replaced every occurrence of a non-empty string, when its parts are tracked.
+    private static FluidValue CreateReplacedValue(string value, FluidValue input, string inputText, string oldValue, FluidValue argument, string newValue)
+    {
+        var ranges = new RawRangesBuilder();
+        var last = 0;
+        int index;
+        while ((index = inputText.IndexOf(oldValue, last, StringComparison.Ordinal)) >= 0)
+        {
+            ranges.Add(input, last, index - last);
+            ranges.Add(argument, 0, newValue.Length);
+            last = index + oldValue.Length;
+        }
+
+        ranges.Add(input, last, inputText.Length - last);
+        return ranges.ToValue(value);
     }
 
     // Like Ruby's gsub, which Liquid uses, an empty pattern matches before each character and at the end.
-    private static string ReplaceWithBackslashes(string value, string oldValue, string newValue, TemplateContext context)
+    // The replacements are encoded in the ranges, even the text that they copy from the input: it can end up in another
+    // context, like a quote in the middle of an attribute.
+    private static string ReplaceWithBackslashes(string value, string oldValue, string newValue, FluidValue input, bool mixed, ref RawRangesBuilder ranges, TemplateContext context)
     {
         var builder = new StringBuilder(value.Length + newValue.Length);
 
@@ -275,7 +434,13 @@ public static class StringFilters
         {
             for (var position = 0; ; )
             {
+                var start = builder.Length;
                 AppendReplacement(builder, newValue, value, position, 0);
+                if (mixed)
+                {
+                    ranges.AddEncoded(builder.Length - start);
+                }
+
                 context.EnsureOutputSize((long)builder.Length + value.Length - position);
 
                 if (position == value.Length)
@@ -286,6 +451,11 @@ public static class StringFilters
                 // Between characters (code points), so that surrogate pairs aren't split.
                 var width = CodePoints.Width(value, position);
                 builder.Append(value, position, width);
+                if (mixed)
+                {
+                    ranges.Add(input, position, width);
+                }
+
                 position += width;
             }
 
@@ -297,12 +467,24 @@ public static class StringFilters
         while ((index = value.IndexOf(oldValue, last, StringComparison.Ordinal)) >= 0)
         {
             builder.Append(value, last, index - last);
+            var start = builder.Length;
             AppendReplacement(builder, newValue, value, index, oldValue.Length);
+            if (mixed)
+            {
+                ranges.Add(input, last, index - last);
+                ranges.AddEncoded(builder.Length - start);
+            }
+
             context.EnsureOutputSize((long)builder.Length + value.Length - index - oldValue.Length);
             last = index + oldValue.Length;
         }
 
         builder.Append(value, last, value.Length - last);
+        if (mixed)
+        {
+            ranges.Add(input, last, value.Length - last);
+        }
+
         return builder.ToString();
     }
 
@@ -359,7 +541,8 @@ public static class StringFilters
         var value = valueString.AsSpan();
         var remove = removeString.AsSpan();
 #else
-        var value = input.ToStringValue(context);
+        var valueString = input.ToStringValue(context);
+        var value = valueString;
         var remove = arguments.At(0).ToStringValue(context);
 #endif
         var index = value.LastIndexOf(remove, StringComparison.Ordinal);
@@ -369,16 +552,17 @@ public static class StringFilters
             return UnchangedString(input, context);
         }
 
+        var argument = arguments.At(1);
 #if NET6_0_OR_GREATER
-        var insert = arguments.At(1).ToStringValue(context);
+        var insert = argument.ToStringValue(context);
         context.EnsureOutputSize((long)value.Length - remove.Length + insert.Length);
         var concat = string.Concat(value.Slice(0, index), insert, value.Slice(index + remove.Length));
 #else
-        var insert = arguments.At(1).ToStringValue(context);
+        var insert = argument.ToStringValue(context);
         context.EnsureOutputSize((long)value.Length - remove.Length + insert.Length);
         var concat = string.Concat(value.Substring(0, index), insert, value.Substring(index + remove.Length));
 #endif
-        return CreateStringValue(concat, input);
+        return CreateStringValue(concat, input, valueString, index, remove.Length, argument, insert);
     }
 
     public static ValueTask<FluidValue> Slice(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -450,10 +634,10 @@ public static class StringFilters
             {
                 var charStart = CodePoints.ToCharIndex(sourceString, startIndex);
                 var charEnd = CodePoints.ToCharIndex(sourceString, startIndex + length);
-                return CreateStringValue(sourceString.Substring(charStart, charEnd - charStart), input);
+                return CreateSubstringValue(sourceString.Substring(charStart, charEnd - charStart), input, charStart);
             }
 
-            return CreateStringValue(sourceString.Substring(startIndex, length), input);
+            return CreateSubstringValue(sourceString.Substring(startIndex, length), input, startIndex);
         }
     }
 
@@ -614,6 +798,8 @@ public static class StringFilters
 
         var builder = new ValueStringBuilder(stackalloc char[256]);
         var pendingSpace = false;
+        var mixed = IsMixed(input);
+        var ranges = new RawRangesBuilder();
 
         for (var i = first; i <= last; i++)
         {
@@ -623,6 +809,12 @@ public static class StringFilters
             {
                 pendingSpace = true;
                 continue;
+            }
+
+            if (mixed)
+            {
+                // A space is encoded like the white space that it replaces.
+                ranges.Add(input, pendingSpace ? i - 1 : i, pendingSpace ? 2 : 1);
             }
 
             if (pendingSpace)
@@ -638,10 +830,11 @@ public static class StringFilters
         {
             // Nothing was changed.
             builder.Dispose();
-            return CreateStringValue(source, input);
+            return UnchangedString(input, context);
         }
 
-        return CreateStringValue(builder.ToString(), input);
+        var result = builder.ToString();
+        return mixed ? ranges.ToValue(result) : CreateStringValue(result, input);
 
         static bool IsAsciiWhiteSpace(char c) => c is ' ' or '\t' or '\n' or '\v' or '\f' or '\r';
     }
@@ -649,8 +842,9 @@ public static class StringFilters
     /// <summary>
     /// Removes Liquid's whitespace and NUL, like Ruby's strip, lstrip and rstrip: other Unicode spaces are kept.
     /// </summary>
-    private static string TrimLiquidWhiteSpace(string value, bool start, bool end)
+    private static FluidValue TrimLiquidWhiteSpace(FluidValue input, TemplateContext context, bool start, bool end)
     {
+        var value = input.ToStringValue(context);
         var first = 0;
         var last = value.Length - 1;
 
@@ -664,21 +858,23 @@ public static class StringFilters
             last--;
         }
 
-        return first == 0 && last == value.Length - 1 ? value : value.Substring(first, last - first + 1);
+        var trimmed = first == 0 && last == value.Length - 1 ? value : value.Substring(first, last - first + 1);
+        return CreateSubstringValue(trimmed, input, first);
     }
 
     public static ValueTask<FluidValue> Strip(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
         LiquidException.ThrowFilterArgumentsCount("strip", expected: 0, arguments);
 
-        return CreateStringValue(TrimLiquidWhiteSpace(input.ToStringValue(context), start: true, end: true), input);
+        return TrimLiquidWhiteSpace(input, context, start: true, end: true);
     }
 
     public static ValueTask<FluidValue> StripNewLines(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
         LiquidException.ThrowFilterArgumentsCount("strip_newlines", expected: 0, arguments);
 
-        var result = input.ToStringValue(context);
+        var value = input.ToStringValue(context);
+        var result = value;
 
         // Like Liquid, \r\n and \n are new lines, a lone \r isn't.
         if (result.Contains('\n'))
@@ -686,7 +882,7 @@ public static class StringFilters
             result = result.Replace("\r\n", "").Replace("\n", "");
         }
 
-        return CreateStringValue(result, input);
+        return CreateNewLinesValue(result, input, value, 0);
     }
 
     public static ValueTask<FluidValue> Truncate(FluidValue input, FilterArguments arguments, TemplateContext context)
@@ -747,6 +943,8 @@ public static class StringFilters
 
         // If second argument is not provided, use default "..."
         // If second argument is nil (undefined variable), use empty string per Golden Liquid spec
+        // The default is a constant, so it isn't encoded when the input isn't.
+        var ellipsis = RawEllipsis;
         string ellipsisStr;
         int ellipsisLength;
         if (count < 2)
@@ -756,10 +954,10 @@ public static class StringFilters
         }
         else
         {
-            var secondArg = arguments.At(1);
-            ellipsisStr = secondArg.IsNil()
+            ellipsis = arguments.At(1);
+            ellipsisStr = ellipsis.IsNil()
                 ? "" // Undefined variable means no ellipsis
-                : secondArg.ToStringValue(context);
+                : ellipsis.ToStringValue(context);
             ellipsisLength = CodePoints.HasSurrogates(ellipsisStr.AsSpan()) ? CodePoints.Count(ellipsisStr) : ellipsisStr.Length;
         }
 
@@ -778,7 +976,7 @@ public static class StringFilters
 #else
         var concat = string.Concat(inputStr.Substring(0, l), ellipsisStr);
 #endif
-        return CreateStringValue(concat, input);
+        return CreateStringValue(concat, input, inputStr, l, inputStr.Length - l, ellipsis, ellipsisStr);
     }
 
     // A length argument of truncate or truncatewords. Like Liquid, a string is read like Ruby's Integer(): "0x5" is 5,
@@ -838,7 +1036,8 @@ public static class StringFilters
         string ellipsis;
         if (arguments.Count < 2)
         {
-            ellipsis = "..."; // Default ellipsis when not provided
+            ellipsis = EllipsisString; // Default ellipsis when not provided
+            secondArg = RawEllipsis;
         }
         else if (secondArg.IsNil())
         {
@@ -849,6 +1048,8 @@ public static class StringFilters
             ellipsis = secondArg.ToStringValue(context);
         }
 
+        var mixed = HasMixedEncoding(input, secondArg, ellipsis);
+        var ranges = new RawRangesBuilder();
         var chunks = new List<string>();
         long resultLength = 0;
 
@@ -876,6 +1077,14 @@ public static class StringFilters
             context.EnsureCollectionSize((long)chunks.Count + 1);
             resultLength += chunkLength + (chunks.Count > 0 ? 1 : 0);
             context.EnsureOutputSize(resultLength);
+
+            if (mixed)
+            {
+                // The space between two words is encoded like the white space that it replaces.
+                var separatorLength = chunks.Count > 0 ? 1 : 0;
+                ranges.Add(input, start - separatorLength, separatorLength + chunkLength);
+            }
+
             chunks.Add(source.Substring(start, chunkLength));
         }
 
@@ -888,14 +1097,22 @@ public static class StringFilters
 
         context.EnsureOutputSize(resultLength + ellipsis.Length);
         chunks[^1] += ellipsis;
+        var truncated = string.Join(" ", chunks);
 
-        return CreateStringValue(string.Join(" ", chunks), input);
+        if (mixed)
+        {
+            ranges.Add(secondArg, 0, ellipsis.Length);
+            return ranges.ToValue(truncated);
+        }
+
+        return CreateStringValue(truncated, input);
     }
 
     public static ValueTask<FluidValue> Upcase(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
         LiquidException.ThrowFilterArgumentsCount("upcase", expected: 0, arguments);
 
-        return CreateStringValue(LiquidCase.ToUpper(input.ToStringValue(context), context.CultureInfo), input);
+        var source = input.ToStringValue(context);
+        return CreateCaseValue(LiquidCase.ToUpper(source, context.CultureInfo), input, source, 0, LiquidCase.ToUpper, context.CultureInfo);
     }
 }
