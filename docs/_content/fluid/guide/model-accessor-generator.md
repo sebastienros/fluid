@@ -37,7 +37,7 @@ public partial class AppTemplateOptionsBuilder : TemplateOptionsBuilder
 }
 ```
 
-The constructor of `AppTemplateOptionsBuilder` registers the generated accessors. Anything configured afterwards with `ConfigureMemberAccess` still applies, and a registration for a specific member name takes precedence over the generated accessor:
+The constructor of `AppTemplateOptionsBuilder` registers the generated accessors. Anything configured afterwards with `ConfigureMemberAccess` still applies, and a registration for a specific member name, on the type, a base type or an interface, [takes precedence](models-and-values.md#replacing-or-masking-members) over the generated accessor:
 
 ```csharp
 var options = new AppTemplateOptionsBuilder()

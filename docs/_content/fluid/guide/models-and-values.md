@@ -158,10 +158,9 @@ the same way, comparing and hashing the items, so that `a == b` and `b == a` agr
 
 ### Object members casing
 
-By default, the properties of a registered object are case-sensitive and registered as they are in their source code. For instance, 
-the property `FirstName` would be accessed using the `{{ p.FirstName }}` tag.
+By default, the names of the members of an object are not case-sensitive: the property `FirstName` can be accessed with `{{ p.FirstName }}` or `{{ p.firstname }}`.
 
-However, you can register these properties with different cases, like __camelCase__ (`firstName`), __snake_case__ (`first_name`), or even make them case-insensitive. The `WithModelNamesComparer` option accepts an instance of `System.StringComparer`.
+The `WithModelNamesComparer` option accepts an instance of `System.StringComparer` to match them differently, like __camelCase__ (`firstName`) or __snake_case__ (`first_name`), or `StringComparer.Ordinal` to make them case-sensitive. It also applies to the names registered with `MemberAccessStrategy.Register`.
 
 The following example configures the templates to use camel casing.
 
@@ -176,6 +175,32 @@ With this setting, both model properties and context properties are accessible u
 ```liquid
 {{ firstName }} {{ lastName }}
 ```
+
+### Replacing or masking members
+
+Public properties and fields are readable by default. Register an accessor to return something else for a member:
+
+```csharp
+var options = new TemplateOptionsBuilder()
+    .ConfigureMemberAccess(strategy => strategy.Register<Customer, object>("ApiKey", (customer, context) => "***"))
+    .Build();
+```
+
+The accessor of a member is searched in this order:
+
+1. The names registered for the type, its base types and the interfaces it implements. The exact name is preferred, then one that `ModelNamesComparer` considers equal, and the closest type in both cases.
+2. The accessor registered for all the names of the type, like `Register<Customer, object>((customer, name) => ...)`. `[FluidRegister]` registers this kind of accessor.
+3. The accessor registered for all the names of a base type or an interface, for the members that this type declares.
+4. The members discovered by the source generator or with reflection.
+5. The accessor registered for all the names of a base type or an interface, for any other name.
+
+With the options above, `{{ customer.apikey }}` renders `***`, and so does the `ApiKey` of a class that derives from `Customer`. To use a different accessor for a derived type, register the name for this type too. A registration for `object` only applies to instances of `object` itself.
+
+An accessor registered for all the names of a base type doesn't cover the properties and fields that a derived type adds, or declares again with `new`: they are still readable. When it returns `null` for a member of the base type, the member is `nil`, for the base type and for derived types. To mask a member wherever it's declared, register its name.
+
+> Masking a member doesn't protect the same data when it's readable another way, for instance from another member or from `ToString()`. For templates written by users, prefer a [dedicated model](security.md#model-security).
+
+> **Breaking change:** registered names used to be case-sensitive whatever the comparer, and the members discovered on a type were preferred to the accessors registered for its base types and interfaces.
 
 ## NativeAOT and trimming
 

@@ -7,7 +7,6 @@ namespace Fluid;
 
 public class DefaultMemberAccessStrategy : MemberAccessStrategy
 {
-    internal record struct AccessorKey(Type Type, string Name);
     internal record struct ReflectedAccessorKey(Type Type, string Name, StringComparer StringComparer);
 
     private sealed class ReflectionCache
@@ -19,6 +18,101 @@ public class DefaultMemberAccessStrategy : MemberAccessStrategy
 
         public object RegistrationToken { get; }
         public volatile Dictionary<ReflectedAccessorKey, MemberAccessor> Accessors = [];
+        public volatile Dictionary<Type, TypeRegistrations> TypeRegistrations = [];
+    }
+
+    /// <summary>
+    /// The registrations that apply to the members of a type: its own and the ones of its base types and interfaces.
+    /// </summary>
+    private sealed class TypeRegistrations
+    {
+        private static readonly TypeRegistrations _empty = new();
+
+        // The registered names, the ones of the closest type first.
+        private readonly Dictionary<string, MemberAccessor> _exactNames = new(StringComparer.Ordinal);
+        private readonly List<KeyValuePair<string, MemberAccessor>> _names = [];
+
+        /// <summary>
+        /// The wildcard accessor registered for the type itself.
+        /// </summary>
+        public MemberAccessor Wildcard { get; private set; }
+
+        /// <summary>
+        /// The wildcard accessors registered for the base types and interfaces of the type, or <c>null</c>.
+        /// </summary>
+        public List<KeyValuePair<Type, MemberAccessor>> InheritedWildcards { get; private set; }
+
+        public static TypeRegistrations Create(Dictionary<Type, Dictionary<string, MemberAccessor>> registrations, Type type)
+        {
+            TypeRegistrations result = null;
+
+            Add(type);
+
+            for (var baseType = type.BaseType; baseType != typeof(object) && baseType != null; baseType = baseType.BaseType)
+            {
+                Add(baseType);
+            }
+
+            foreach (var interfaceType in type.GetInterfaces())
+            {
+                Add(interfaceType);
+            }
+
+            return result ?? _empty;
+
+            void Add(Type registeredType)
+            {
+                if (!registrations.TryGetValue(registeredType, out var accessors))
+                {
+                    return;
+                }
+
+                result ??= new TypeRegistrations();
+
+                foreach (var registration in accessors)
+                {
+                    if (registration.Key != "*")
+                    {
+                        if (!result._exactNames.ContainsKey(registration.Key))
+                        {
+                            result._exactNames.Add(registration.Key, registration.Value);
+                            result._names.Add(registration);
+                        }
+                    }
+                    else if (registeredType == type)
+                    {
+                        result.Wildcard = registration.Value;
+                    }
+                    else
+                    {
+                        (result.InheritedWildcards ??= []).Add(new(registeredType, registration.Value));
+                    }
+                }
+            }
+        }
+
+        public bool TryGetExactName(string name, out MemberAccessor accessor)
+            => _exactNames.TryGetValue(name, out accessor);
+
+        /// <summary>
+        /// Finds a registered name like the name of a discovered member, such that writing it differently can't skip
+        /// its accessor. It only relies on <see cref="StringComparer.Equals(string, string)"/>, as discovered members do.
+        /// </summary>
+        public MemberAccessor FindEquivalentName(string name, StringComparer stringComparer)
+        {
+            if (!ReferenceEquals(stringComparer, StringComparer.Ordinal))
+            {
+                foreach (var registration in _names)
+                {
+                    if (stringComparer.Equals(registration.Key, name))
+                    {
+                        return registration.Value.ResolveMember(name, stringComparer);
+                    }
+                }
+            }
+
+            return null;
+        }
     }
 
     private sealed class AccessorCacheState
@@ -35,7 +129,7 @@ public class DefaultMemberAccessStrategy : MemberAccessStrategy
 
     private static readonly bool _dynamicCodeSupported = IsDynamicCodeSupported();
 
-    private volatile Dictionary<AccessorKey, MemberAccessor> _registrations = [];
+    private volatile Dictionary<Type, Dictionary<string, MemberAccessor>> _registrations = [];
     private volatile Dictionary<Type, GeneratedMemberAccessorRegistration[]> _generatedRegistrations = [];
     private volatile object _generatedRegistryToken = GeneratedMemberAccessorRegistry.CacheToken;
     private volatile Type _lastGeneratedType;
@@ -73,12 +167,128 @@ public class DefaultMemberAccessStrategy : MemberAccessStrategy
 
         var registrations = _registrations;
         var generatedRegistrations = _generatedRegistrations;
+        var reflectionCache = GetReflectionCache(GetAccessorCacheState(registrations, generatedRegistrations));
+        MemberAccessor accessor;
 
-        if (TryGetRegisteredAccessor(registrations, type, name, stringComparer, out var accessor))
+        // Names and wildcards are registered explicitly, so they are used before the discovered members.
+        TypeRegistrations typeRegistrations = null;
+
+        if (registrations.Count > 0)
+        {
+            typeRegistrations = GetTypeRegistrations(reflectionCache, registrations, type);
+
+            // An accessor can dedicate one to the member, which callers then cache.
+            if (typeRegistrations.TryGetExactName(name, out accessor))
+            {
+                return accessor.ResolveMember(name, stringComparer);
+            }
+
+            if (typeRegistrations.Wildcard is not null)
+            {
+                // Any name can be requested from a wildcard accessor, so these aren't added to the cache.
+                return typeRegistrations.FindEquivalentName(name, stringComparer)
+                    ?? typeRegistrations.Wildcard.ResolveMember(name, stringComparer);
+            }
+        }
+
+        var key = new ReflectedAccessorKey(type, name, stringComparer);
+
+        if (reflectionCache.Accessors.TryGetValue(key, out accessor))
         {
             return accessor;
         }
 
+        accessor = typeRegistrations?.FindEquivalentName(name, stringComparer)
+            ?? GetInheritedWildcardAccessor(typeRegistrations, type, name, stringComparer)
+            ?? GetGeneratedAccessor(generatedRegistrations, type, name, stringComparer)
+            ?? GetMemberAccessor(type, name, stringComparer)
+            ?? GetAccessorUnlikely(registrations, type, name, stringComparer);
+
+        AddReflectedAccessor(reflectionCache, key, accessor);
+        return accessor;
+    }
+
+    private static TypeRegistrations GetTypeRegistrations(
+        ReflectionCache reflectionCache,
+        Dictionary<Type, Dictionary<string, MemberAccessor>> registrations,
+        Type type)
+    {
+        while (true)
+        {
+            var typeRegistrations = reflectionCache.TypeRegistrations;
+
+            if (typeRegistrations.TryGetValue(type, out var result))
+            {
+                return result;
+            }
+
+            var updated = new Dictionary<Type, TypeRegistrations>(typeRegistrations)
+            {
+                [type] = TypeRegistrations.Create(registrations, type)
+            };
+
+            Interlocked.CompareExchange(ref reflectionCache.TypeRegistrations, updated, typeRegistrations);
+        }
+    }
+
+    /// <summary>
+    /// Gets the wildcard accessor of the closest base type or interface that declares the member. The members that the
+    /// type adds aren't known by these accessors, for instance when only a base type uses the source generator.
+    /// </summary>
+    private static MemberAccessor GetInheritedWildcardAccessor(
+        TypeRegistrations typeRegistrations,
+        Type type,
+        string name,
+        StringComparer stringComparer)
+    {
+        if (typeRegistrations?.InheritedWildcards is not { } wildcards || FindMember(type, name, stringComparer) is not { } member)
+        {
+            return null;
+        }
+
+        // An overriding property is declared by the type that introduced it, contrary to one that hides another.
+        var declaringType = member is PropertyInfo propertyInfo
+            ? propertyInfo.GetGetMethod().GetBaseDefinition().DeclaringType
+            : member.DeclaringType;
+
+        foreach (var wildcard in wildcards)
+        {
+            if (wildcard.Key.IsInterface
+                ? DeclaresMember(wildcard.Key, name, stringComparer)
+                : declaringType.IsAssignableFrom(wildcard.Key))
+            {
+                return wildcard.Value.ResolveMember(name, stringComparer);
+            }
+        }
+
+        return null;
+
+        static bool DeclaresMember(Type interfaceType, string name, StringComparer stringComparer)
+        {
+            if (FindMember(interfaceType, name, stringComparer) is not null)
+            {
+                return true;
+            }
+
+            // Reflection doesn't return the members of the interfaces that an interface extends.
+            foreach (var parent in interfaceType.GetInterfaces())
+            {
+                if (FindMember(parent, name, stringComparer) is not null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    private static MemberAccessor GetGeneratedAccessor(
+        Dictionary<Type, GeneratedMemberAccessorRegistration[]> generatedRegistrations,
+        Type type,
+        string name,
+        StringComparer stringComparer)
+    {
         if (generatedRegistrations.TryGetValue(type, out var generatedAccessors))
         {
             foreach (var generatedAccessor in generatedAccessors)
@@ -90,42 +300,11 @@ public class DefaultMemberAccessStrategy : MemberAccessStrategy
             }
         }
 
-        var reflectionCache = GetReflectionCache(GetAccessorCacheState(registrations, generatedRegistrations));
-        var key = new ReflectedAccessorKey(type, name, stringComparer);
-        var reflectedAccessors = reflectionCache.Accessors;
-
-        if (reflectedAccessors.TryGetValue(key, out accessor))
-        {
-            return accessor;
-        }
-
-        accessor = GetMemberAccessor(type, name, stringComparer)
-            ?? GetAccessorUnlikely(registrations, type, name, stringComparer);
-
-        AddReflectedAccessor(reflectionCache, key, accessor);
-        return accessor;
+        return null;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool TryGetRegisteredAccessor(
-        Dictionary<AccessorKey, MemberAccessor> registrations,
-        Type type,
-        string name,
-        StringComparer stringComparer,
-        out MemberAccessor accessor)
-    {
-        if (registrations.TryGetValue(new AccessorKey(type, name), out accessor)
-            || registrations.TryGetValue(new AccessorKey(type, "*"), out accessor))
-        {
-            // A wildcard accessor can dedicate one to the member, which callers then cache.
-            accessor = accessor.ResolveMember(name, stringComparer);
-            return true;
-        }
-
-        return false;
-    }
-
-    private static MemberAccessor GetMemberAccessor(Type type, string name, StringComparer stringComparer)
+    // Finds a readable public property, or else a public field.
+    private static MemberInfo FindMember(Type type, string name, StringComparer stringComparer)
     {
         foreach (var propertyInfo in type.GetTypeInfo().GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
         {
@@ -142,64 +321,73 @@ public class DefaultMemberAccessStrategy : MemberAccessStrategy
             }
 
             // Use the comparer to match a property name
-            if (!stringComparer.Equals(propertyInfo.Name, name))
+            if (stringComparer.Equals(propertyInfo.Name, name))
             {
-                continue;
-            }
-
-            if (propertyInfo.PropertyType.IsGenericType && propertyInfo.PropertyType.GetGenericTypeDefinition() == typeof(Task<>))
-            {
-                return new AsyncDelegateAccessor(async (o, n) =>
-                {
-                    var asyncValue = (Task)propertyInfo.GetValue(o);
-                    await asyncValue.ConfigureAwait(false);
-                    return ((dynamic)asyncValue).Result;
-                });
-            }
-            else if (propertyInfo.GetGetMethod().IsStatic)
-            {
-                // For static properties, use DelegateAccessor that ignores the instance
-                return new DelegateAccessor((o, n) => propertyInfo.GetValue(null));
-            }
-            else
-            {
-                return _dynamicCodeSupported
-                    ? new PropertyInfoAccessor(propertyInfo)
-                    : new ReflectionPropertyInfoAccessor(propertyInfo);
+                return propertyInfo;
             }
         }
 
         foreach (var fieldInfo in type.GetTypeInfo().GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
         {
             // Use the comparer to match a field name
-            if (!stringComparer.Equals(fieldInfo.Name, name))
+            if (stringComparer.Equals(fieldInfo.Name, name))
             {
-                continue;
-            }
-
-            if (fieldInfo.FieldType.IsGenericType && fieldInfo.FieldType.GetGenericTypeDefinition() == typeof(Task<>))
-            {
-                return new AsyncDelegateAccessor(async (o, n) =>
-                {
-                    var asyncValue = (Task)fieldInfo.GetValue(o);
-                    await asyncValue.ConfigureAwait(false);
-                    return ((dynamic)asyncValue).Result;
-                });
-            }
-            else if (fieldInfo.IsStatic)
-            {
-                // For static fields, use DelegateAccessor that ignores the instance
-                return new DelegateAccessor((o, n) => fieldInfo.GetValue(null));
-            }
-            else
-            {
-                return _dynamicCodeSupported
-                    ? new FieldInfoAccessor(fieldInfo)
-                    : new ReflectionFieldInfoAccessor(fieldInfo);
+                return fieldInfo;
             }
         }
 
         return null;
+    }
+
+    private static MemberAccessor GetMemberAccessor(Type type, string name, StringComparer stringComparer)
+    {
+        switch (FindMember(type, name, stringComparer))
+        {
+            case PropertyInfo propertyInfo:
+                if (propertyInfo.PropertyType.IsGenericType && propertyInfo.PropertyType.GetGenericTypeDefinition() == typeof(Task<>))
+                {
+                    return new AsyncDelegateAccessor(async (o, n) =>
+                    {
+                        var asyncValue = (Task)propertyInfo.GetValue(o);
+                        await asyncValue.ConfigureAwait(false);
+                        return ((dynamic)asyncValue).Result;
+                    });
+                }
+
+                if (propertyInfo.GetGetMethod().IsStatic)
+                {
+                    // For static properties, use DelegateAccessor that ignores the instance
+                    return new DelegateAccessor((o, n) => propertyInfo.GetValue(null));
+                }
+
+                return _dynamicCodeSupported
+                    ? new PropertyInfoAccessor(propertyInfo)
+                    : new ReflectionPropertyInfoAccessor(propertyInfo);
+
+            case FieldInfo fieldInfo:
+                if (fieldInfo.FieldType.IsGenericType && fieldInfo.FieldType.GetGenericTypeDefinition() == typeof(Task<>))
+                {
+                    return new AsyncDelegateAccessor(async (o, n) =>
+                    {
+                        var asyncValue = (Task)fieldInfo.GetValue(o);
+                        await asyncValue.ConfigureAwait(false);
+                        return ((dynamic)asyncValue).Result;
+                    });
+                }
+
+                if (fieldInfo.IsStatic)
+                {
+                    // For static fields, use DelegateAccessor that ignores the instance
+                    return new DelegateAccessor((o, n) => fieldInfo.GetValue(null));
+                }
+
+                return _dynamicCodeSupported
+                    ? new FieldInfoAccessor(fieldInfo)
+                    : new ReflectionFieldInfoAccessor(fieldInfo);
+
+            default:
+                return null;
+        }
     }
 
     private static bool IsDynamicCodeSupported()
@@ -219,9 +407,9 @@ public class DefaultMemberAccessStrategy : MemberAccessStrategy
 #endif
     }
 
-    // Creates accessors based on base types and interfaces
+    // Creates accessors based on base types and interfaces. Registered names have already been searched.
     private static MemberAccessor GetAccessorUnlikely(
-        Dictionary<AccessorKey, MemberAccessor> registrations,
+        Dictionary<Type, Dictionary<string, MemberAccessor>> registrations,
         Type type,
         string name,
         StringComparer stringComparer)
@@ -229,7 +417,7 @@ public class DefaultMemberAccessStrategy : MemberAccessStrategy
         var currentType = type.GetTypeInfo().BaseType;
         while (currentType != typeof(object) && currentType != null)
         {
-            if (TryGetRegisteredAccessor(registrations, currentType, name, stringComparer, out var accessor))
+            if (TryGetWildcardAccessor(registrations, currentType, name, stringComparer, out var accessor))
             {
                 return accessor;
             }
@@ -246,7 +434,7 @@ public class DefaultMemberAccessStrategy : MemberAccessStrategy
         // Search for accessors defined on interfaces
         foreach (var interfaceType in type.GetTypeInfo().GetInterfaces())
         {
-            if (TryGetRegisteredAccessor(registrations, interfaceType, name, stringComparer, out var accessor))
+            if (TryGetWildcardAccessor(registrations, interfaceType, name, stringComparer, out var accessor))
             {
                 return accessor;
             }
@@ -259,6 +447,23 @@ public class DefaultMemberAccessStrategy : MemberAccessStrategy
         }
 
         return null;
+
+        static bool TryGetWildcardAccessor(
+            Dictionary<Type, Dictionary<string, MemberAccessor>> registrations,
+            Type type,
+            string name,
+            StringComparer stringComparer,
+            out MemberAccessor accessor)
+        {
+            if (registrations.TryGetValue(type, out var accessors) && accessors.TryGetValue("*", out accessor))
+            {
+                accessor = accessor.ResolveMember(name, stringComparer);
+                return true;
+            }
+
+            accessor = null;
+            return false;
+        }
     }
 
     internal override void MakeReadOnly() => _readOnly = true;
@@ -276,9 +481,15 @@ public class DefaultMemberAccessStrategy : MemberAccessStrategy
         while (true)
         {
             var registrations = _registrations;
-            var updated = new Dictionary<AccessorKey, MemberAccessor>(registrations)
+            var accessors = registrations.TryGetValue(type, out var existing)
+                ? new Dictionary<string, MemberAccessor>(existing, StringComparer.Ordinal)
+                : new Dictionary<string, MemberAccessor>(StringComparer.Ordinal);
+
+            accessors[name] = accessor;
+
+            var updated = new Dictionary<Type, Dictionary<string, MemberAccessor>>(registrations)
             {
-                [new AccessorKey(type, name)] = accessor
+                [type] = accessors
             };
 
             if (ReferenceEquals(

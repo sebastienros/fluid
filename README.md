@@ -173,7 +173,7 @@ var options = new TemplateOptionsBuilder()
 
 `System.Text.Json.Nodes` values such as `JsonObject` and `JsonArray` can be used as models directly.
 
-Member names are case-sensitive by default. Use `WithModelNamesComparer(StringComparers.CamelCase)` to read `FirstName` as `{{ firstName }}`, or another `StringComparer`.
+Member names are not case-sensitive by default. Use `WithModelNamesComparer(StringComparers.SnakeCase)` to read `FirstName` as `{{ first_name }}`, or another `StringComparer`, like `StringComparer.Ordinal` to make them case-sensitive.
 
 Fluid works with NativeAOT and trimming: it falls back to reflection when dynamic code isn't supported, and the [model accessor generator](#model-accessors) avoids reflection altogether.
 
