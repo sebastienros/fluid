@@ -407,6 +407,29 @@ public class ColorFiltersTests
     }
 
     [Theory]
+    [InlineData("{{ '#EA5AB9' | color_saturate: 30 }}", "#ff47c2")]
+    [InlineData("{{ 'rgb(255, 0, 0)' | color_saturate: 10 }}", "rgb(255, 0, 0)")]
+    [InlineData("{{ '#808080' | color_desaturate: 5 }}", "#808080")]
+    [InlineData("{{ '#ffffff' | color_lighten: 10 }}", "#ffffff")]
+    [InlineData("{{ 'hsl(0, 100%, 50%)' | color_lighten: 60 }}", "hsl(0, 100%, 100%)")]
+    [InlineData("{{ '#EA5AB9' | color_darken: 80 }}", "#000000")]
+    [InlineData("{{ 'hsl(0, 100%, 50%)' | color_darken: 60 }}", "hsl(0, 100%, 0%)")]
+    [InlineData("{{ '#123456' | color_modify: 'red', 300 }}", "#ff3456")]
+    [InlineData("{{ '#123456' | color_modify: 'red', 99999999999 }}", "#ff3456")]
+    [InlineData("{{ '#123456' | color_modify: 'blue', -1 }}", "#123400")]
+    [InlineData("{{ '#123456' | color_modify: 'alpha', 2 }}", "rgb(18, 52, 86)")]
+    [InlineData("{{ 'hsl(0, 100%, 50%)' | color_modify: 'hue', 400 }}", "hsl(40, 100%, 50%)")]
+    [InlineData("{{ 'hsl(0, 100%, 50%)' | color_modify: 'hue', -40 }}", "hsl(320, 100%, 50%)")]
+    [InlineData("{{ 'hsl(0, 100%, 50%)' | color_modify: 'lightness', 150 }}", "hsl(0, 100%, 100%)")]
+    public async Task ComputedComponentsAreKeptInRange(string source, string expected)
+    {
+        var options = new TemplateOptionsBuilder().WithColorFilters().Build();
+        var template = new FluidParser().Parse(source);
+
+        Assert.Equal(expected, await template.RenderAsync(new TemplateContext(options)));
+    }
+
+    [Theory]
     [InlineData("#ff0000", new object[] { "#abcdef" }, 528)]
     [InlineData("rgb(255, 0, 0)", new object[] { "rgb(171, 205, 239)" }, 528)]
     [InlineData("hsl(0, 100%, 50%)", new object[] { "hsl(210, 68%, 80.4%)" }, 528)]
