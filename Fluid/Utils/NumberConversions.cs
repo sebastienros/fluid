@@ -203,6 +203,20 @@ internal static class NumberConversions
         return StringValue.Create(value.ToString("R", CultureInfo.InvariantCulture));
     }
 
+    /// <summary>
+    /// Creates a value for a float, with its 7 significant digits. A float that doesn't fit a decimal is kept as its
+    /// text, see the double overload.
+    /// </summary>
+    public static FluidValue CreateNumber(float value)
+    {
+        if (Math.Abs(value) < (float)decimal.MaxValue)
+        {
+            return ToNumberValue(value);
+        }
+
+        return StringValue.Create(value.ToString("R", CultureInfo.InvariantCulture));
+    }
+
     // Double literals are correctly rounded, which Math.Pow doesn't guarantee.
     private static readonly double[] DoublePowersOf10 =
     [
