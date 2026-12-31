@@ -47,6 +47,24 @@ public class LiquidToolTests
     }
 
     [Fact]
+    public async Task JsonNumbersBeyondDecimalAreSupported()
+    {
+        var (code, output, _) = await RunAsync("""{"a":123456789012345678901234567890,"b":1e30}""", "-e", "{{ a }} {{ b }}");
+
+        Assert.Equal(0, code);
+        Assert.Equal("123456789012345678901234567890 1.0e+30", output);
+    }
+
+    [Fact]
+    public async Task JsonNumbersAreRoundedLikeInAModel()
+    {
+        var (code, output, _) = await RunAsync("""{"a":5333950791417675511.81170402725}""", "-e", "{{ a }}");
+
+        Assert.Equal(0, code);
+        Assert.Equal("5333950791417675511.8117040273", output);
+    }
+
+    [Fact]
     public async Task RendersFileWithIncludesToOutputFile()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;

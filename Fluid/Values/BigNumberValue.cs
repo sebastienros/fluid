@@ -204,8 +204,9 @@ public sealed class BigNumberValue : FluidValue
 
     public override int GetHashCode()
     {
-        // An integer and a float that compare equal have the same double.
-        return _value.GetHashCode();
+        // An integer and a float that compare equal have the same whole number, or the same infinity. Different integers
+        // often have the same double.
+        return !IsInfinity && TryGetInteger(out var integer) ? integer.GetHashCode() : _value.GetHashCode();
     }
 
     public override bool ToBooleanValue(TemplateContext context)

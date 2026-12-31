@@ -340,7 +340,7 @@ public abstract class FluidValue : IEquatable<FluidValue>
                 JsonValueKind.String => StringValue.Create(element.GetString()),
                 JsonValueKind.Number when element.TryGetInt32(out var integer) => NumberValue.Create(integer),
                 JsonValueKind.Number when element.TryGetDecimal(out var number) => NumberValue.Create(number),
-                JsonValueKind.Number => NumberValue.Create(decimal.Parse(element.GetRawText(), NumberStyles.Float, CultureInfo.InvariantCulture)),
+                JsonValueKind.Number => CreateBigJsonNumber(element.GetRawText()),
                 JsonValueKind.True => BooleanValue.True,
                 JsonValueKind.False => BooleanValue.False,
                 JsonValueKind.Null => NilValue.Instance,
@@ -353,12 +353,24 @@ public abstract class FluidValue : IEquatable<FluidValue>
             JsonValueKind.String when value.TryGetValue<string>(out var text) => StringValue.Create(text),
             JsonValueKind.String => StringValue.Create(value.ToString()),
             JsonValueKind.Number when value.TryGetValue<decimal>(out var number) => NumberValue.Create(number),
-            JsonValueKind.Number => NumberValue.Create(decimal.Parse(value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture)),
+            JsonValueKind.Number => CreateBigJsonNumber(value.ToString()),
             JsonValueKind.True => BooleanValue.True,
             JsonValueKind.False => BooleanValue.False,
             JsonValueKind.Null => NilValue.Instance,
             _ => ObjectValue.Create(value)
         };
+    }
+
+    private static FluidValue CreateBigJsonNumber(string text)
+    {
+        // JSON readers are not expected to support more than the range of a double (RFC 8259, section 6). A number beyond
+        // it, integer or not, is an error rather than an infinity. .NET Framework fails to parse it.
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || double.IsInfinity(value))
+        {
+            throw new OverflowException("A JSON number is beyond the range of a double.");
+        }
+
+        return BigNumberValue.Create(text);
     }
 
     public virtual ValueTask<bool> ContainsAsync(FluidValue value, TemplateContext context)
