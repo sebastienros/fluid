@@ -108,7 +108,8 @@ public sealed class TableRowLoopValue : FluidValue
 
     public override bool ToBooleanValue(TemplateContext context)
     {
-        return false;
+        // The only values that are falsy in Liquid are nil and false
+        return true;
     }
 
     public override decimal ToNumberValue(TemplateContext context)
