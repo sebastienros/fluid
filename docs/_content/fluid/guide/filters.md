@@ -111,6 +111,8 @@ Numbers use invariant decimal-point syntax and can use signs and exponent notati
 | `{{ 'hsla(.25turn, 100%, 50%, 50%)' \| color_to_rgb }}` | `rgba(128, 255, 0, 0.5)` |
 | `{{ 'rgb(10.1, 11.2, 11.3, .4)' \| color_extract: 'alpha' }}` | `0.4` |
 
+`color_difference`, `brightness_difference` and `color_contrast` return the same positive result whatever the order of the two colors.
+
 Malformed or non-finite components produce an empty filter result. This is not a complete CSS color parser: modern space-separated/slash-alpha syntax, named colors, other color spaces, and CSS expressions are not supported.
 
 ## Money filters

@@ -456,9 +456,8 @@ public static class ColorFilters
 
     public static ValueTask<FluidValue> GetColorDifference(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
-        var rgbColor1 = GetRgbColor(input.ToStringValue(context));
-        var rgbColor2 = GetRgbColor(arguments.At(0).ToStringValue(context));
-        if (rgbColor1.Equals(RgbColor.Empty) || rgbColor2.Equals(RgbColor.Empty))
+        if (!TryGetRgbColor(input.ToStringValue(context), out var rgbColor1) ||
+            !TryGetRgbColor(arguments.At(0).ToStringValue(context), out var rgbColor2))
         {
             return EmptyValue.Instance;
         }
@@ -474,9 +473,8 @@ public static class ColorFilters
 
     public static ValueTask<FluidValue> GetColorBrightnessDifference(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
-        var rgbColor1 = GetRgbColor(input.ToStringValue(context));
-        var rgbColor2 = GetRgbColor(arguments.At(0).ToStringValue(context));
-        if (rgbColor1.Equals(RgbColor.Empty) || rgbColor2.Equals(RgbColor.Empty))
+        if (!TryGetRgbColor(input.ToStringValue(context), out var rgbColor1) ||
+            !TryGetRgbColor(arguments.At(0).ToStringValue(context), out var rgbColor2))
         {
             return EmptyValue.Instance;
         }
@@ -484,7 +482,7 @@ public static class ColorFilters
         {
             var colorBrightness1 = ((rgbColor1.R * 299) + (rgbColor1.G * 587) + (rgbColor1.B * 114)) / 1000;
             var colorBrightness2 = ((rgbColor2.R * 299) + (rgbColor2.G * 587) + (rgbColor2.B * 114)) / 1000;
-            var colorBrightnessDifference = colorBrightness1 - colorBrightness2;
+            var colorBrightnessDifference = Math.Abs(colorBrightness1 - colorBrightness2);
 
             return NumberValue.Create(colorBrightnessDifference);
         }
@@ -492,17 +490,18 @@ public static class ColorFilters
 
     public static ValueTask<FluidValue> GetColorContrast(FluidValue input, FilterArguments arguments, TemplateContext context)
     {
-        var rgbColor1 = GetRgbColor(input.ToStringValue(context));
-        var rgbColor2 = GetRgbColor(arguments.At(0).ToStringValue(context));
-        if (rgbColor1.Equals(RgbColor.Empty) || rgbColor2.Equals(RgbColor.Empty))
+        if (!TryGetRgbColor(input.ToStringValue(context), out var rgbColor1) ||
+            !TryGetRgbColor(arguments.At(0).ToStringValue(context), out var rgbColor2))
         {
             return EmptyValue.Instance;
         }
         else
         {
-            var luminance1 = GetRelativeLuminance(rgbColor2);
-            var luminance2 = GetRelativeLuminance(rgbColor1);
-            var colorContrast = Math.Round((luminance1 + 0.05) / (luminance2 + 0.05), 1);
+            var luminance1 = GetRelativeLuminance(rgbColor1);
+            var luminance2 = GetRelativeLuminance(rgbColor2);
+
+            // The contrast ratio is always relative to the darker color, whatever the order of the colors.
+            var colorContrast = Math.Round((Math.Max(luminance1, luminance2) + 0.05) / (Math.Min(luminance1, luminance2) + 0.05), 1);
 
             return NumberValue.Create(NumberConversions.ToDecimal(colorContrast));
         }
@@ -522,23 +521,28 @@ public static class ColorFilters
         return L;
     }
 
-    private static RgbColor GetRgbColor(string value)
+    private static bool TryGetRgbColor(string value, out RgbColor rgbColor)
     {
-        var rgbColor = RgbColor.Empty;
         if (HexColor.TryParse(value, out HexColor hexColor))
         {
             rgbColor = (RgbColor)hexColor;
-        }
-        else if (RgbColor.TryParse(value, out rgbColor))
-        {
 
+            return true;
         }
-        else if (HslColor.TryParse(value, out HslColor hslColor))
+
+        if (RgbColor.TryParse(value, out rgbColor))
+        {
+            return true;
+        }
+
+        if (HslColor.TryParse(value, out HslColor hslColor))
         {
             rgbColor = (RgbColor)hslColor;
+
+            return true;
         }
 
-        return rgbColor;
+        return false;
     }
 
     private static bool TryReadComponent(scoped ref ReadOnlySpan<char> remaining, out ReadOnlySpan<char> component)
@@ -767,9 +771,7 @@ public static class ColorFilters
         };
     }
 
-#pragma warning disable CA1067 // should override Equals because it implements IEquatable<T>
-    private readonly struct RgbColor : IEquatable<RgbColor>
-#pragma warning restore CA1067
+    private readonly struct RgbColor
     {
         private const double DefaultTransperency = 1.0;
 
@@ -916,8 +918,6 @@ public static class ColorFilters
         public override string ToString() => A == DefaultTransperency
             ? FormattableString.Invariant($"rgb({R}, {G}, {B})")
             : FormattableString.Invariant($"rgba({R}, {G}, {B}, {Math.Round(A, 1)})");
-
-        public bool Equals(RgbColor other) => R == other.R && G == other.G && B == other.B;
     }
 
     private readonly struct HslColor
