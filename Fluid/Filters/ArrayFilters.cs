@@ -992,6 +992,11 @@ public static class ArrayFilters
                 return NumberValue.Create(input.ToNumberValue(context));
             }
 
+            if (input is BigNumberValue)
+            {
+                return input;
+            }
+
             return NumberValue.Create(await SumItemsAsync(input, context));
         }
 
@@ -1018,6 +1023,8 @@ public static class ArrayFilters
         return item switch
         {
             NumberValue or StringValue => new ValueTask<decimal>(item.ToNumberValue(context)),
+            // The sum is a decimal: a larger number is an error, like a sum that becomes too large.
+            BigNumberValue => throw new OverflowException("Value was either too large or too small for a Decimal."),
             _ when item.Type == FluidValues.Array => SumItemsAsync(item, context),
             _ => new ValueTask<decimal>(0)
         };
@@ -1062,6 +1069,11 @@ internal sealed class LiquidSortComparer : IComparer<FluidValue>
         // If both are numbers and we should compare them numerically
         if (!_compareNumbersAsStrings && x.Type == FluidValues.Number && y.Type == FluidValues.Number)
         {
+            if (x is BigNumberValue || y is BigNumberValue)
+            {
+                return BigNumberValue.Compare(x, y);
+            }
+
             var xNum = x.ToNumberValue(_context);
             var yNum = y.ToNumberValue(_context);
             return xNum.CompareTo(yNum);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Fluid.Values;
 
 namespace Fluid.Tool;
@@ -34,7 +35,7 @@ public static class JsonFluidConverter
             case JsonValueKind.Number:
                 return element.TryGetInt32(out var integer)
                     ? NumberValue.Create(integer)
-                    : NumberValue.Create(element.GetDecimal());
+                    : FluidValue.Create(JsonValue.Create(element), TemplateOptions.Default);
 
             case JsonValueKind.True:
                 return BooleanValue.True;

@@ -52,6 +52,8 @@ A converter is called for every value read from the model, whatever the type of 
 
 `System.Text.Json.Nodes` values are supported by default: `JsonObject` and `JsonArray` map to Liquid dictionaries and arrays, and scalar `JsonValue` nodes map to the corresponding Liquid values. Configured value converters run before these built-in mappings, so they can override the default behavior; return `null` to continue with the built-in conversion.
 
+A JSON number beyond the range of a `decimal` behaves like the same number written in a template. The `sum` of an array throws an `OverflowException` if an item is that large, and so does any use of a number beyond the range of a `double`.
+
 JSON date strings can be used directly with `date`, `format_date`, and `time_zone`, without first applying a string filter such as `strip`:
 
 ```csharp
