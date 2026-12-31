@@ -19,6 +19,8 @@ public class FloatingPointConversionTests
         public double Double { get; set; }
 
         public float Single { get; set; }
+
+        public float SingleField;
     }
 
     // Exposes the conversions used by source generated accessors.
@@ -55,11 +57,27 @@ public class FloatingPointConversionTests
     [InlineData(1.2f, "1.2")]
     [InlineData(19.99f, "19.99")]
     [InlineData(-0.001f, "-0.001")]
-    public void FloatsKeepSevenSignificantDigits(float value, string expected)
+    [InlineData(1f / 3, "0.3333333")]
+    public async Task FloatsKeepSevenSignificantDigits(float value, string expected)
     {
         var context = new TemplateContext();
 
+        Assert.Equal(expected, FluidValue.Create(value, context.Options).ToStringValue(context));
         Assert.Equal(expected, Converter.Convert(value, context).ToStringValue(context));
+
+        // A property and a field go through different accessors.
+        context.SetValue("m", new Measurements { Single = value, SingleField = value });
+        Assert.Equal(expected, await _parser.Parse("{{ m.Single }}").RenderAsync(context));
+        Assert.Equal(expected, await _parser.Parse("{{ m.SingleField }}").RenderAsync(context));
+    }
+
+    [Fact]
+    public async Task FloatsEqualTheirLiteral()
+    {
+        var context = new TemplateContext();
+        context.SetValue("price", 19.99f);
+
+        Assert.Equal("59.97 equal", await _parser.Parse("{{ price | times: 3 }} {% if price == 19.99 %}equal{% endif %}").RenderAsync(context));
     }
 
     // Whole numbers skip the conversion to significant digits, and have to give the same numbers, with a scale of 0.
@@ -98,6 +116,7 @@ public class FloatingPointConversionTests
         var context = new TemplateContext();
 
         AssertNumber(expected, Converter.Convert(value, context), context);
+        AssertNumber(expected, FluidValue.Create(value, context.Options), context);
     }
 
     [Fact]
