@@ -558,6 +558,17 @@ public class ForStatementTests
     }
 
     [Theory]
+    // Like Liquid's ForloopDrop, forloop is truthy. forloop.parentloop is nil in the outer loop only.
+    [InlineData("{% if forloop %}in{% else %}out{% endif %}{% for x in (1..2) %},{% if forloop %}in{% else %}out{% endif %}{% endfor %}", "out,in,in")]
+    [InlineData("{% for x in (1..2) %}{% unless forloop %}out{% endunless %}{{ x }}{% endfor %}", "12")]
+    [InlineData("{% for x in (1..2) %}{% if forloop.parentloop %}nested{% else %}top{% endif %}{% for y in (1..1) %},{% if forloop.parentloop %}nested{% else %}top{% endif %};{% endfor %}{% endfor %}", "top,nested;top,nested;")]
+    [InlineData("{% for x in (1..2) %}{% for y in (1..2) %}{% if forloop.parentloop and forloop.last %}{{ x }}{{ y }},{% endif %}{% endfor %}{% endfor %}", "12,22,")]
+    public async Task ForloopIsTruthy(string source, string expected)
+    {
+        Assert.Equal(expected, await new FluidParser().Parse(source).RenderAsync(new TemplateContext()));
+    }
+
+    [Theory]
     // Like Liquid, a string limit or offset is read like Ruby's Integer(): with a 0x, 0b, 0o or 0d prefix, a leading
     // 0 for octal, and single underscores between digits.
     [InlineData("{% for x in (1..20) limit: '0x3' %}{{ x }},{% endfor %}|{% for x in (1..20) offset: '1_7' %}{{ x }},{% endfor %}", "1,2,3,|18,19,20,")]

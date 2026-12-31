@@ -361,6 +361,14 @@ public class TableRowStatementTests
         Assert.Equal("<tr class=\"row1\">\n<td class=\"col1\">1false</td><td class=\"col2\">2true</td></tr>\n", await template.RenderAsync(new TemplateContext()));
     }
 
+    [Fact]
+    public async Task TablerowloopIsTruthy()
+    {
+        var template = _parser.Parse("{% if tablerowloop %}in{% else %}out{% endif %}{% tablerow t in (1..2) %}{% if tablerowloop %}in{% else %}out{% endif %}{% endtablerow %}");
+
+        Assert.Equal("out<tr class=\"row1\">\n<td class=\"col1\">in</td><td class=\"col2\">in</td></tr>\n", await template.RenderAsync(new TemplateContext()));
+    }
+
     [Theory]
     // Like Liquid, a collection without items renders an empty row, and nil renders nothing.
     [InlineData("[{% tablerow i in empty %}{{ i }}{% endtablerow %}]", "[<tr class=\"row1\">\n</tr>\n]")]
