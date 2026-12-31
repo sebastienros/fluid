@@ -103,7 +103,7 @@ The filters accept three- and six-digit hexadecimal colors and `rgb`/`rgba` and 
 | Saturation and lightness | Percentages |
 | Alpha | A number or percentage, including leading-dot numbers such as `.4` |
 
-Numbers use invariant decimal-point syntax and can use signs and exponent notation. RGB channels, saturation, lightness, and alpha are clamped to their valid ranges. Hue wraps around a full revolution. RGB channels are stored as integers: percentages map `100%` to `255`, and fractional channel values round to the nearest integer, with half-way values rounded upward. Output formatting is unchanged; RGB/HSL alpha is rounded to one decimal place, while `color_extract: 'alpha'` returns the parsed alpha without that output rounding. Conversion to hex omits alpha.
+Numbers use invariant decimal-point syntax and can use signs and exponent notation. RGB channels, saturation, lightness, and alpha are clamped to their valid ranges. Hue wraps around a full revolution. The same applies to the components that `color_lighten`, `color_darken`, `color_saturate`, `color_desaturate` and `color_modify` compute. RGB channels are stored as integers: percentages map `100%` to `255`, and fractional channel values round to the nearest integer, with half-way values rounded upward. Output formatting is unchanged; RGB/HSL alpha is rounded to one decimal place, while `color_extract: 'alpha'` returns the parsed alpha without that output rounding. Conversion to hex omits alpha.
 
 | Source | Result |
 | --- | --- |

@@ -155,6 +155,7 @@ public static class ColorFilters
         }
 
         var modifiedValue = arguments.At(1).ToNumberValue(context);
+        var intValue = NumberConversions.ToInt32Saturated(decimal.Truncate(modifiedValue));
         if (isRgb)
         {
             hslColor = (HslColor)rgbColor;
@@ -162,10 +163,10 @@ public static class ColorFilters
             return arguments.At(0).ToStringValue(context) switch
             {
                 "alpha" => StringValue.Create(new RgbColor(rgbColor.R, rgbColor.G, rgbColor.B, (double)modifiedValue).ToString()),
-                "red" => StringValue.Create(new RgbColor((int)modifiedValue, rgbColor.G, rgbColor.B, rgbColor.A).ToString()),
-                "green" => StringValue.Create(new RgbColor(rgbColor.R, (int)modifiedValue, rgbColor.B, rgbColor.A).ToString()),
-                "blue" => StringValue.Create(new RgbColor(rgbColor.R, rgbColor.G, (int)modifiedValue, rgbColor.A).ToString()),
-                "hue" => StringValue.Create(((RgbColor)new HslColor((int)modifiedValue, hslColor.S, hslColor.L, hslColor.A)).ToString()),
+                "red" => StringValue.Create(new RgbColor(intValue, rgbColor.G, rgbColor.B, rgbColor.A).ToString()),
+                "green" => StringValue.Create(new RgbColor(rgbColor.R, intValue, rgbColor.B, rgbColor.A).ToString()),
+                "blue" => StringValue.Create(new RgbColor(rgbColor.R, rgbColor.G, intValue, rgbColor.A).ToString()),
+                "hue" => StringValue.Create(((RgbColor)new HslColor(intValue, hslColor.S, hslColor.L, hslColor.A)).ToString()),
                 "saturation" => StringValue.Create(((RgbColor)new HslColor(hslColor.H, (double)modifiedValue / 100.0, hslColor.L, hslColor.A)).ToString()),
                 "lightness" => StringValue.Create(((RgbColor)new HslColor(hslColor.H, hslColor.S, (double)modifiedValue / 100.0, hslColor.A)).ToString()),
                 _ => EmptyValue.Instance,
@@ -178,10 +179,10 @@ public static class ColorFilters
             return arguments.At(0).ToStringValue(context) switch
             {
                 "alpha" => StringValue.Create(((HslColor)new RgbColor(rgbColor.R, rgbColor.G, rgbColor.B, (double)modifiedValue)).ToString()),
-                "red" => StringValue.Create(((HslColor)new RgbColor((int)modifiedValue, rgbColor.G, rgbColor.B, rgbColor.A)).ToString()),
-                "green" => StringValue.Create(((HslColor)new RgbColor(rgbColor.R, (int)modifiedValue, rgbColor.B, rgbColor.A)).ToString()),
-                "blue" => StringValue.Create(((HslColor)new RgbColor(rgbColor.R, rgbColor.G, (int)modifiedValue, rgbColor.A)).ToString()),
-                "hue" => StringValue.Create(new HslColor((int)modifiedValue, hslColor.S, hslColor.L, hslColor.A).ToString()),
+                "red" => StringValue.Create(((HslColor)new RgbColor(intValue, rgbColor.G, rgbColor.B, rgbColor.A)).ToString()),
+                "green" => StringValue.Create(((HslColor)new RgbColor(rgbColor.R, intValue, rgbColor.B, rgbColor.A)).ToString()),
+                "blue" => StringValue.Create(((HslColor)new RgbColor(rgbColor.R, rgbColor.G, intValue, rgbColor.A)).ToString()),
+                "hue" => StringValue.Create(new HslColor(intValue, hslColor.S, hslColor.L, hslColor.A).ToString()),
                 "saturation" => StringValue.Create(new HslColor(hslColor.H, (double)modifiedValue / 100.0, hslColor.L, hslColor.A).ToString()),
                 "lightness" => StringValue.Create(new HslColor(hslColor.H, hslColor.S, (double)modifiedValue / 100.0, hslColor.A).ToString()),
                 _ => EmptyValue.Instance,
@@ -195,10 +196,10 @@ public static class ColorFilters
             return arguments.At(0).ToStringValue(context) switch
             {
                 "alpha" => StringValue.Create(new RgbColor(rgbColor.R, rgbColor.G, rgbColor.B, (double)modifiedValue).ToString()),
-                "red" => StringValue.Create(((HexColor)new RgbColor((int)modifiedValue, rgbColor.G, rgbColor.B, rgbColor.A)).ToString()),
-                "green" => StringValue.Create(((HexColor)new RgbColor(rgbColor.R, (int)modifiedValue, rgbColor.B, rgbColor.A)).ToString()),
-                "blue" => StringValue.Create(((HexColor)new RgbColor(rgbColor.R, rgbColor.G, (int)modifiedValue, rgbColor.A)).ToString()),
-                "hue" => StringValue.Create(((HexColor)new HslColor((int)modifiedValue, hslColor.S, hslColor.L, hslColor.A)).ToString()),
+                "red" => StringValue.Create(((HexColor)new RgbColor(intValue, rgbColor.G, rgbColor.B, rgbColor.A)).ToString()),
+                "green" => StringValue.Create(((HexColor)new RgbColor(rgbColor.R, intValue, rgbColor.B, rgbColor.A)).ToString()),
+                "blue" => StringValue.Create(((HexColor)new RgbColor(rgbColor.R, rgbColor.G, intValue, rgbColor.A)).ToString()),
+                "hue" => StringValue.Create(((HexColor)new HslColor(intValue, hslColor.S, hslColor.L, hslColor.A)).ToString()),
                 "saturation" => StringValue.Create(((HexColor)new HslColor(hslColor.H, (double)modifiedValue / 100.0, hslColor.L, hslColor.A)).ToString()),
                 "lightness" => StringValue.Create(((HexColor)new HslColor(hslColor.H, hslColor.S, (double)modifiedValue / 100.0, hslColor.A)).ToString()),
                 _ => EmptyValue.Instance,
@@ -782,30 +783,11 @@ public static class ColorFilters
 
         public RgbColor(int red, int green, int blue, double alpha = DefaultTransperency)
         {
-            if ((uint)red > 255)
-            {
-                ExceptionHelper.ThrowArgumentOutOfRangeException(nameof(red), "The red value must in rage [0-255]");
-            }
-
-            if ((uint)green > 255)
-            {
-                ExceptionHelper.ThrowArgumentOutOfRangeException(nameof(green), "The green value must in rage [0-255]");
-            }
-
-            if ((uint)blue > 255)
-            {
-                ExceptionHelper.ThrowArgumentOutOfRangeException(nameof(blue), "The blue value must in rage [0-255]");
-            }
-
-            if (alpha < 0.0 || alpha > 1.0)
-            {
-                ExceptionHelper.ThrowArgumentOutOfRangeException(nameof(alpha), "The alpha value must in rage [0-1]");
-            }
-
-            R = red;
-            G = green;
-            B = blue;
-            A = alpha;
+            // Like the components of a parsed color, the ones that a filter computes are clamped to their valid range.
+            R = Math.Min(Math.Max(red, 0), 255);
+            G = Math.Min(Math.Max(green, 0), 255);
+            B = Math.Min(Math.Max(blue, 0), 255);
+            A = Clamp(alpha, 1);
         }
 
         public double A { get; }
@@ -928,30 +910,21 @@ public static class ColorFilters
 
         public HslColor(double hue, double saturation, double lightness, double alpha = DefaultTransparency)
         {
+            // Like the components of a parsed color, the hue wraps around and the others are clamped to their valid range.
             if (hue < 0 || hue > 360)
             {
-                ExceptionHelper.ThrowArgumentOutOfRangeException(nameof(hue), "The hue value must in rage [0-360]");
-            }
+                hue %= 360;
 
-            if (saturation < 0.0 || saturation > 1.0)
-            {
-                ExceptionHelper.ThrowArgumentOutOfRangeException(nameof(saturation), "The saturation value must in rage [0-1]");
-            }
-
-            if (lightness < 0.0 || lightness > 1.0)
-            {
-                ExceptionHelper.ThrowArgumentOutOfRangeException(nameof(lightness), "The lightness value must in rage [0-1]");
-            }
-
-            if (alpha < 0.0 || alpha > 1.0)
-            {
-                ExceptionHelper.ThrowArgumentOutOfRangeException(nameof(alpha), "The alpha value must in rage [0-1]");
+                if (hue < 0)
+                {
+                    hue += 360;
+                }
             }
 
             H = hue;
-            S = saturation;
-            L = lightness;
-            A = alpha;
+            S = Clamp(saturation, 1);
+            L = Clamp(lightness, 1);
+            A = Clamp(alpha, 1);
         }
 
         public double H { get; }
